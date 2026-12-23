@@ -5,7 +5,7 @@ export const grp = (m: number, f: number) => ((m << 16) | f) >>> 0;
 const GF = grp(G.FIX, G.ITEM | G.MAN), GM = grp(G.MACH, G.ITEM | G.MAN), GI = grp(G.ITEM, 0xffff), GN = grp(G.NPC, G.ITEM | G.MAN);
 let ready = false; export async function initPhysics() { if (!ready) { await RAPIER.init(); ready = true; } } export { RAPIER };
 export type SK = 'DI' | 'DO' | 'AI' | 'AO';
-export interface Sig { name: string; k: SK; addr: string; type: string; v: any; cm: string; at: THREE.Object3D; off: THREE.Vector3; force?: any }
+export interface Sig { /** 出厂地址 */ a0?: string; name: string; k: SK; addr: string; type: string; v: any; cm: string; at: THREE.Object3D; off: THREE.Vector3; force?: any }
 export interface Shape { box?: [number, number, number]; cyl?: [number, number]; p?: [number, number, number]; q?: THREE.Quaternion; ax?: 'x' | 'y' | 'z'; f?: number; r?: number }
 export interface Act { obj: THREE.Object3D; label: () => string; down: () => void; up?: () => void; hint?: string; hold?: boolean }
 export class Item { body: RAPIER.RigidBody; dead = false; data: any = {}; follow: { o: THREE.Object3D; m: THREE.Matrix4 } | null = null; age = 0; constructor(public w: World, public kind: string, public mesh: THREE.Object3D, body: RAPIER.RigidBody, public size: [number, number, number], public mass: number) { this.body = body; } get pos() { return this.body.translation(); } }
@@ -18,6 +18,8 @@ export class World {
   di(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('DI', n, cm, at, off); } do(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('DO', n, cm, at, off); } ai(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('AI', n, cm, at, off); } ao(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('AO', n, cm, at, off); }
   servo(name: string, min: number, max: number, v: number, start = 0) { const s = new Servo(name, min, max, v, start); this.servos.set(name, s); return s; }
   attach(cpu: Cpu) { cpu.servos = this.servos; cpu.encoders = this.encs; }
+  /** 按映射给现场信号重新编址；未映射的点若与别人撞地址，移到空闲区 */
+  readdr(m: Record<string, string>) { const use = new Set<string>(), left: Sig[] = []; for (const s of this.sigs) { s.a0 ??= s.addr; const a = m[s.name]; if (a && !use.has(a)) { s.addr = a; use.add(a); } else left.push(s); } let n = 200; for (const s of left) { let a = s.a0!; if (use.has(a)) { const q = a[1]; do { a = s.k[0] === 'D' ? `%${q}${n}.0` : `%${q}W${n}`; n += 2; } while (use.has(a)); } s.addr = a; use.add(a); } }
   toCpu(c: Cpu) { for (const s of this.sigs) if (s.k === 'DI') c.poke(s.addr, s.v); else if (s.k === 'AI') c.poke(s.addr, Math.round(s.v)); }
   fromCpu(c: Cpu) { for (const s of this.sigs) if (s.k === 'DO' || s.k === 'AO') s.v = c.peek(s.addr); }
   // ---- 刚体 ----

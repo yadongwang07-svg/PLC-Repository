@@ -13,7 +13,8 @@ export function lex(src: string, base = 0): Tok[] {
   while (i < n) {
     const c = src[i]; if (c <= ' ' || c === '\u00a0' || c === '\ufeff') { i++; continue; }
     if (c === '/' && src[i + 1] === '/') { while (i < n && src[i] !== '\n') i++; continue; }
-    if (c === '(' && (src[i + 1] === '*' || (src[i + 1] === '/' && src[i + 2] === '*'))) { const cl = src[i + 1] === '*' ? '*)' : '*/)'; const e = src.indexOf(cl, i + 2); if (e < 0) throw new PlcError('注释未结束', base + i); i = e + cl.length; continue; }
+    if (c === '(' && src[i + 1] === '*') { let d = 0; const p0 = i; for (; i < n; i++) { if (src[i] === '(' && src[i + 1] === '*') { d++; i++; } else if (src[i] === '*' && src[i + 1] === ')') { i++; if (!--d) break; } } if (d) throw new PlcError('注释未结束', base + p0); i++; continue; }
+    if (c === '(' && src[i + 1] === '/' && src[i + 2] === '*') { const cl = '*/)'; const e = src.indexOf(cl, i + 2); if (e < 0) throw new PlcError('注释未结束', base + i); i = e + cl.length; continue; }
     if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); if (e < 0) throw new PlcError('注释未结束', base + i); i = e + 2; continue; }
     let s: string | undefined; const p = base + i;
     if (c === '#') { i++; let nm: string; if (src[i] === '"') { const e = src.indexOf('"', i + 1); if (e < 0) throw new PlcError('引号未闭合', p); nm = src.slice(i + 1, e); i = e + 1; } else { const m = at(ID); if (!m) throw new PlcError('# 后缺少变量名', p); nm = m; i += m.length; } out.push({ t: 'loc', s: nm, p, e: base + i }); continue; }
@@ -21,7 +22,8 @@ export function lex(src: string, base = 0): Tok[] {
     if (c === '%') { s = at(ABS); if (!s) throw new PlcError('无效的绝对地址', p); i += s.length; out.push({ t: 'abs', s: s.toUpperCase(), p, e: base + i }); continue; }
     s = at(STR) || at(TYPED); if (s) { const l = parseLit(s); if (!l) throw new PlcError('无效的常量 ' + s, p); i += s.length; out.push({ t: 'lit', s, p, e: base + i, lit: l }); continue; }
     if (c >= '0' && c <= '9') { s = at(NUM)!; const l = s && parseLit(s); if (!l) throw new PlcError('无效的数字 ' + s, p); i += s.length; out.push({ t: 'lit', s, p, e: base + i, lit: l }); continue; }
-    s = at(ID); if (s) { i += s.length; const u = s.toUpperCase(); if ((u === 'TRUE' || u === 'FALSE') && out[out.length - 1]?.s !== '.') out.push({ t: 'lit', s, p, e: base + i, lit: parseLit(u)! }); else out.push({ t: 'id', s, p, e: base + i }); continue; }
+    s = at(ID); if (s) { i += s.length; const u = s.toUpperCase(); if ((u === 'REGION' || u === 'END_REGION') && out[out.length - 1]?.s !== '.') { while (i < n && src[i] !== '\n') i++; continue; } if ((u === 'TRUE' || u === 'FALSE') && out[out.length - 1]?.s !== '.') out.push({ t: 'lit', s, p, e: base + i, lit: parseLit(u)! }); else out.push({ t: 'id', s, p, e: base + i }); continue; }
+    if (c === ':' && /^:P(?![\p{L}\p{N}_])/iu.test(src.slice(i, i + 3)) && out.length && ['glob', 'id'].includes(out[out.length - 1].t) && out[out.length - 1].e === base + i) { i += 2; continue; } // 外设直接访问：仿真中 IO 每周期刷新，等同于过程映像
     s = at(OPS); if (s) { i += s.length; out.push({ t: 'op', s, p, e: base + i }); continue; }
     if (c === '{') { const e = src.indexOf('}', i); if (e > 0) { i = e + 1; continue; } }
     throw new PlcError(`无效字符 “${c}”`, p);
@@ -92,6 +94,7 @@ export class Parser {
       case 'EXIT': this.i++; this.semi(); return { t: 'exit', p }; case 'CONTINUE': this.i++; this.semi(); return { t: 'cont', p }; case 'RETURN': this.i++; this.semi(); return { t: 'ret', p };
       case 'GOTO': this.fail('不支持 GOTO，请改用结构化语句');
     }
+    if (t.t === 'id' && this.isOp(':', 1)) this.fail('不支持跳转标签，请改用结构化语句');
     const l = this.vr(); if (l.t === 'call') { this.semi(); return { t: 'call', c: l, p, pe: l.e }; }
     const o = this.k; if (o.t === 'op' && [':=', '+=', '-=', '*=', '/='].includes(o.s)) { this.i++; const r = this.expr(); this.semi(); return { t: 'as', l, op: o.s, r, p }; }
     this.fail(o.s === '=' ? '赋值请使用 “:=”（“=” 是比较运算）' : '此处缺少 “:=”');

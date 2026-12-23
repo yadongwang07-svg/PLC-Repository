@@ -83,6 +83,8 @@ function convAny(a: Type, b: Type, js: string, pos: number): string {
 }
 const MATH1: Record<string, string> = { SQRT: 'X.sqrt(C,#)', LN: 'X.ln(C,#)', EXP: 'Math.exp(#)', SIN: 'Math.sin(#)', COS: 'Math.cos(#)', TAN: 'Math.tan(#)', ASIN: 'Math.asin(#)', ACOS: 'Math.acos(#)', ATAN: 'Math.atan(#)', FRAC: 'X.frac(#)', SQR: 'X.sqr(#)' };
 const BUILT = new Set(['ABS', 'NEG', 'MIN', 'MAX', 'LIMIT', 'SEL', 'MUX', 'NORM_X', 'SCALE_X', 'ROUND', 'TRUNC', 'CEIL', 'FLOOR', 'SHL', 'SHR', 'ROL', 'ROR', 'SWAP', 'CONCAT', 'LEN', 'LEFT', 'RIGHT', 'MID', 'FIND', 'DELETE', 'INSERT', 'REPLACE', 'ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'AND', 'OR', 'XOR', 'INV', 'CONVERT', 'MOVE', 'UPPER_BOUND', 'LOWER_BOUND', 'RD_LOC_T', 'RD_SYS_T', 'MOVE_BLK', 'FILL_BLK', 'T_DIFF', 'T_ADD', 'T_SUB', 'RUNTIME', 'IN_RANGE', 'OUT_RANGE', 'INC', 'DEC', 'BLKMOV', 'RESET_TIMER', 'PRESET_TIMER', ...Object.keys(MATH1)]);
+/** 带类型后缀的写法（MIN_DINT、LIMIT_REAL …）归一到通用函数名 */
+const baseFn = (n: string) => { if (isBuiltin(n)) return n.toUpperCase(); const m = /^(\w+)_([A-Z]+)$/.exec(n.toUpperCase()); return m && PRIMS[m[2]] && BUILT.has(m[1]) ? m[1] : undefined; };
 export const isBuiltin = (n: string) => { const u = n.toUpperCase(); return BUILT.has(u) || /^[A-Z_0-9]+_TO_[A-Z_0-9]+$/.test(u); };
 export const BUILTINS = [...BUILT];
 type Args = { get: (n: string, i: number) => Ex | undefined; pos: number; list: Arg[]; ty?: Type };
@@ -107,6 +109,7 @@ export class Gen {
     let v: Val, txt: string, path = e.path; const n = e.n, k = n.toLowerCase();
     const l = (e.sc === 'loc' || e.sc === 'bare') ? this.loc.get(k) : undefined;
     if (l) { if (l.lit !== undefined) return { js: J(l.lit), ty: l.ty, lit: l.lit }; const js = l.js; v = { js, ty: l.ty, set: l.sec === 'in' && this.b.kind !== 'OB' && false ? undefined : x => `${js}=${x}` }; txt = '#' + l.name; }
+    else if (e.sc === 'bare' && k === 'eno' && !path.length) return { js: 'C.eno', ty: BOOL, set: x => `C.eno=${x}` };
     else if (e.sc === 'loc') this.fail(`变量 “#${n}” 未在块接口中定义`, e.p);
     else if (e.sc === 'abs' || (e.sc === 'bare' && parseAddr(n))) { const r = this.abs(n, e.p); v = r; txt = n; }
     else {
@@ -193,7 +196,7 @@ export class Gen {
   // ---- 函数调用 ----
   callEx(e: Ex & { t: 'call' }, want?: Type): Val {
     const f = e.f, args = e.args;
-    if (f.sc === 'bare' && !f.path.length && isBuiltin(f.n)) return this.builtin(f.n.toUpperCase(), { pos: e.p, list: args, get: (n, i) => { const nm = args.find(a => a.n?.toUpperCase() === n); if (nm) return nm.v; const a = args[i]; return a && a.n === undefined ? a.v : undefined; } }, want);
+    const bf = f.sc === 'bare' && !f.path.length ? baseFn(f.n) : undefined; if (bf) return this.builtin(bf, { pos: e.p, list: args, get: (n, i) => { const nm = args.find(a => a.n?.toUpperCase() === n); if (nm) return nm.v; const a = args[i]; return a && a.n === undefined ? a.v : undefined; } }, want);
     const fc = (f.sc === 'glob' || f.sc === 'bare') && !f.path.length ? this.env.fcs.get(f.n.toLowerCase()) : undefined;
     if (fc) { const c = this.fcCall(fc, args, e.p); if (!c.ret) this.fail(`函数 “${fc.name}” 没有返回值，不能用在表达式中`, e.p); return { js: `(()=>{${c.pre}return ${c.ret!.js};})()`, ty: c.ret!.ty }; }
     this.fail(`“${f.n}” 不是可用的函数`, f.p);
@@ -273,8 +276,11 @@ export class Gen {
     }
   }
   callSt(c: Ex & { t: 'call' }): string {
+    const en = c.args.find(a => a.n?.toUpperCase() === 'EN' && a.d === ':='), eno = c.args.find(a => a.n?.toUpperCase() === 'ENO' && a.d === '=>'); if (!en && !eno) return this.callS(c); const js = `C.eno=true;` + this.callS({ ...c, args: c.args.filter(a => a !== en && a !== eno) }); const o = eno && this.ex(eno.v); if (o && !o.set) this.fail('ENO 必须连接 Bool 变量', eno!.p); const out = o ? o.set!('C.eno') + ';' : ''; return en ? `if(${this.bool(en.v, 'EN ')}){${js}}else{C.eno=false;}${out}` : js + out;
+  }
+  private callS(c: Ex & { t: 'call' }): string {
     const f = c.f, k = f.n.toLowerCase();
-    if (f.sc !== 'loc' && !f.path.length) { const fc = this.env.fcs.get(k); if (fc) return `{${this.fcCall(fc, c.args, c.p).pre}}`; if (this.env.fbs.has(k) && !this.env.dbs.has(k)) this.fail(`调用函数块 “${f.n}” 需要背景数据块：请用背景 DB 名称调用，或声明为多重实例`, f.p); if (f.sc === 'bare' && isBuiltin(f.n)) return this.callEx(c).js + ';'; }
+    if (f.sc !== 'loc' && !f.path.length) { const fc = this.env.fcs.get(k); if (fc) return `{${this.fcCall(fc, c.args, c.p).pre}}`; if (this.env.fbs.has(k) && !this.env.dbs.has(k)) this.fail(`调用函数块 “${f.n}” 需要背景数据块：请用背景 DB 名称调用，或声明为多重实例`, f.p); if (f.sc === 'bare' && baseFn(f.n)) return this.callEx(c).js + ';'; }
     const path = [...f.path]; let method: string | undefined; const last = path[path.length - 1]; if (last && 'm' in last && /^(TON|TOF|TP|TONR|CTU|CTD|CTUD)$/i.test(last.m)) { path.pop(); method = last.m; }
     const inst = this.vr({ ...f, path } as any); if (inst.ty.k !== 'fb') this.fail(`${inst.txt || f.n} 不是函数块实例，不能调用`, f.p); return this.fbCall(inst, method, c.args, c.p);
   }
