@@ -1,0 +1,10 @@
+// 任务面板：停靠在编辑器旁边，不遮挡程序；工厂模式下为精简清单
+import { useState } from 'preact/hooks'; import { app, useFast } from './store'; import { I } from './icons';
+export function TaskPanel({ hud }: { hud?: boolean }) {
+  useFast(); const T = app.tasks, first = T.findIndex(t => !t.done), [op, so] = useState<number | null>(null), [tab, st] = useState<'t' | 'io' | 'k'>('t'); const o = op ?? first; const n = T.filter(t => t.done).length;
+  if (hud) return <div class="htask"><div class="hth"><I n="task" />任务 {n}/{T.length}</div>{T.map((t, i) => <div class={'ht' + (t.done ? ' ok' : i === first ? ' cur' : '')}><span>{t.done ? '✔' : i + 1}</span><div><b>{t.t.title}</b>{i === first && <p>{t.t.plain}</p>}{!t.done && t.v > 0 && <div class="pg"><i style={{ width: t.v * 100 + '%' }} /></div>}</div></div>)}</div>;
+  const sg = app.world?.sigs || []; return <div class="tpanel"><div class="tabs2"><button class={tab === 't' ? 'on' : ''} onClick={() => st('t')}>任务要求 {n}/{T.length}</button><button class={tab === 'io' ? 'on' : ''} onClick={() => st('io')}>IO 点位</button><button class={tab === 'k' ? 'on' : ''} onClick={() => st('k')}>知识卡</button></div><div class="tp-b">
+    {tab === 't' && T.map((t, i) => <div class={'tk' + (t.done ? ' ok' : '') + (i === o ? ' op' : '')}><div class="tkh" onClick={() => so(i === o ? -1 : i)}><span>{t.done ? '✔' : i + 1}</span><b>{t.t.title}</b><i>{Math.round(t.v * 100)}%</i></div><div class="pg"><i style={{ width: t.v * 100 + '%' }} /></div>{i === o && <div class="tkb"><p><u>专业要求</u>{t.t.pro}</p><p><u>大白话</u>{t.t.plain}</p></div>}</div>)}
+    {tab === 'io' && <table class="iot">{sg.map(s => <tr title={s.cm}><td class={s.k[1] === 'I' ? 'in' : 'out'}>{s.addr}</td><td>{s.name}</td><td class={s.v ? 'v on' : 'v'}>{s.k[0] === 'D' ? +!!s.v : Math.round(s.v)}</td></tr>)}</table>}
+    {tab === 'k' && <>{(app.tpl.know || []).map(([a, b, c]) => <div class="kn"><b>{a}</b><p><u>专业</u>{b}</p><p><u>大白话</u>{c}</p></div>)}{(app.tpl.tips || []).map(t => <div class="kn tip">💡 {t}</div>)}</>}</div></div>;
+}
