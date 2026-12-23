@@ -1,6 +1,6 @@
 // 梯形图自动布局：把指令树排成与博途习惯一致的图形，并给出连线、插入点
 import type { Elem, Project, Block } from '../plc/model'; import { INSTR, isCmp } from '../plc/instr'; import { findBlock } from '../plc/model';
-export const CW = 108, WY = 46, RH = 74, PH = 34, OPW = 112, BXW = 128;
+export const CW = 108, WY = 60, RH = 88, PH = 34, OPW = 112, BXW = 128;
 export interface PinL { n: string; d: 'i' | 'o'; y: number; main?: boolean; t?: string; opt?: boolean; ladder?: boolean }
 export interface Node { e: Elem; x: number; y: number; w: number; h: number; pins?: PinL[]; bx?: number; bh?: number; title?: string; known?: boolean }
 export interface Wire { x1: number; y1: number; x2: number; y2: number; f: [number, 0 | 1] | null; s: Elem[]; i: number }

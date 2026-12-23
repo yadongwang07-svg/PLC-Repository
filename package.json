@@ -16,7 +16,7 @@
     "test:e2e": "node test/e2e.mjs",
     "dist:win": "npm run build && electron-builder --win --x64 --publish never"
   },
-  "dependencies": {
+  "devDependencies": {
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/language": "^6.13.1",
@@ -26,17 +26,60 @@
     "@codemirror/view": "^6.44.4",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "@lezer/highlight": "^1.2.5",
-    "codemirror": "^6.0.2",
-    "fflate": "^0.8.4",
-    "preact": "^11.3.0",
-    "three": "^0.188.0"
-  },
-  "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "codemirror": "^6.0.2",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "preact": "^11.3.0",
+    "three": "^0.188.0",
     "typescript": "^7.1.2"
+  },
+  "build": {
+    "appId": "com.plantforge.app",
+    "productName": "工控工坊 PlantForge",
+    "directories": {
+      "output": "release",
+      "buildResources": "electron"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
+    "win": {
+      "icon": "electron/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "工控工坊 PlantForge",
+      "artifactName": "PlantForge-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PlantForge-Portable-${version}.${ext}"
+    }
   }
 }
