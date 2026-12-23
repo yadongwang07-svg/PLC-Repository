@@ -2,7 +2,7 @@
 import type { AxisCfg } from './model';
 /** 伺服硬件（由 3D 场景里的设备创建）。单位 mm 或 ° */
 export class Servo {
-  pos = 0; vel = 0; enabled = false; ready = true; fault = false; cmd = 0; torque = 0; home = 0; clamp?: (p: number) => number; load = 1; follow = 0;
+  pos = 0; vel = 0; enabled = false; ready = true; fault = false; cmd = 0; torque = 0; home = 0; clamp?: (p: number) => number; load = 1; follow = 0; /** 推荐加速度（防止货物滑移） */ acc?: number;
   constructor(public name: string, public min: number, public max: number, public vmax: number, start = 0) { this.pos = this.cmd = start; }
   get atHome() { return this.pos <= this.home + 1; } get hwMin() { return this.pos <= this.min + 0.01; } get hwMax() { return this.pos >= this.max - 0.01; }
   step(dt: number) {
@@ -29,7 +29,7 @@ export class AxisTO {
       if (k.k === 'pos') { const d = k.tgt + this.off - this.p; const vs = Math.sqrt(2 * D * Math.abs(d)); tv = Math.sign(d) * Math.min(vm, Math.max(0, vs - D * dt * 0.5)); if (Math.abs(d) < Math.max(0.0005, vm * dt * 0.02) && Math.abs(this.v) <= D * dt * 1.5) { this.p = k.tgt + this.off; this.v = 0; if (Math.abs(s.pos - this.p) < 0.5) this.finish(); s.cmd = this.p; this.pub(); return; } if (Math.abs(this.v) * dt > Math.abs(d) && Math.abs(this.v) < 2 * D * dt + 5) { this.p = k.tgt + this.off; this.v = 0; s.cmd = this.p; this.pub(); return; } }
       else if (k.k === 'vel') { tv = Math.sign(k.v) * vm; }
       else if (k.k === 'halt') { tv = 0; if (Math.abs(this.v) < 1e-6) this.finish(); }
-      else if (k.k === 'home') { const hv = c.HomingVelocity; if (k.phase === 0) { tv = s.atHome ? hv * 0.3 : -hv; if (s.atHome) { k.phase = 1; } } if (k.phase === 1) { tv = hv * 0.3; if (!s.atHome) { this.off = this.p - (c.HomePosition + k.tgt); this.homed = true; k.phase = 2; } } if (k.phase === 2) { tv = 0; if (Math.abs(this.v) < 1e-6) this.finish(); } }
+      else if (k.k === 'home') { const hv = c.HomingVelocity; if (k.phase === 0) { tv = s.atHome ? hv * 0.3 : -hv; if (s.atHome) { k.phase = 1; } } if (k.phase === 1) { tv = hv * 0.3; if (!s.atHome) { this.off = this.p - k.tgt; this.homed = true; k.phase = 2; } } if (k.phase === 2) { tv = 0; if (Math.abs(this.v) < 1e-6) this.finish(); } }
     }
     if (c.SwLimitActive && this.homed && k?.k !== 'home') { const lo = c.SwLimitMin + this.off, hi = c.SwLimitMax + this.off; const room = tv > 0 ? hi - this.p : this.p - lo; const vl = room <= 0 ? 0 : Math.sqrt(2 * D * room); if (tv !== 0 && Math.abs(tv) > vl) { tv = Math.sign(tv) * vl; if (room <= 0.05) { this.fault(0x8005); tv = 0; } } }
     const up = Math.abs(tv) > Math.abs(this.v) && tv * this.v >= 0; const lim = (up ? A : D) * dt; const dv = Math.max(-lim, Math.min(lim, tv - this.v)); this.a = dv / dt; this.v += dv; this.p += this.v * dt;

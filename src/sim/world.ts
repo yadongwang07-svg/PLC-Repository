@@ -57,13 +57,15 @@ export class World {
 }
 /** 输送面：速度型运动学刚体，每步结束归位 → 真实摩擦输送 */
 export class Conv {
-  b: RAPIER.RigidBody; v = 0; tv = 0; acc = 1.2; dist = 0; dir: THREE.Vector3; p: THREE.Vector3; onMove: ((d: number) => void)[] = []; private was = false;
-  constructor(public w: World, public x: number, public y: number, public z: number, public yaw: number, public len: number, public wid: number, o: { vee?: number; fr?: number; thick?: number } = {}) {
+  b: RAPIER.RigidBody; v = 0; tv = 0; acc = 1.2; dist = 0; dir: THREE.Vector3; p: THREE.Vector3; onMove: ((d: number) => void)[] = []; private was = false; /** 载体速度：输送面装在移动小车上时使用 */ car?: THREE.Vector3;
+  constructor(public w: World, public x: number, public y: number, public z: number, public yaw: number, public len: number, public wid: number, o: { vee?: number; fr?: number; thick?: number; strips?: [number, number][]; car?: THREE.Vector3 } = {}) {
+    this.car = o.car;
     const th = o.thick ?? .1; const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); this.dir = new THREE.Vector3(1, 0, 0).applyQuaternion(q); this.p = new THREE.Vector3(x, y, z); this.b = w.phys.createRigidBody(RAPIER.RigidBodyDesc.kinematicVelocityBased().setTranslation(x, y, z).setRotation(q)); const fr = o.fr ?? .9;
     if (o.vee) for (const s of [1, -1]) { const a = o.vee, h = wid / 2; w.phys.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, th / 2, h / 2 / Math.cos(a)).setTranslation(0, h / 2 * Math.tan(a) - th / 2 * Math.cos(a), s * h / 2 + s * th / 2 * Math.sin(a)).setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -s * a)).setFriction(fr).setCollisionGroups(GM), this.b); }
+    else if (o.strips) for (const [zc, sw] of o.strips) w.phys.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, th / 2, sw / 2).setTranslation(0, -th / 2, zc).setFriction(fr).setCollisionGroups(GM), this.b);
     else w.phys.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, th / 2, wid / 2).setTranslation(0, -th / 2, 0).setFriction(fr).setCollisionGroups(GM), this.b); w.convs.push(this);
   }
-  pre() { const d = this.acc * DT; this.v += Math.max(-d, Math.min(d, this.tv - this.v)); const go = this.v !== 0; if (go && !this.was) this.wake(); this.was = go; this.b.setLinvel({ x: this.dir.x * this.v, y: 0, z: this.dir.z * this.v }, go); const s = this.v * DT; this.dist += s; if (go) for (const f of this.onMove) f(s); }
-  post() { this.b.setTranslation(this.p, false); }
+  pre() { const d = this.acc * DT; this.v += Math.max(-d, Math.min(d, this.tv - this.v)); const cv = this.car, go = this.v !== 0 || (!!cv && cv.lengthSq() > 0); if (go && !this.was) this.wake(); this.was = go; this.b.setLinvel({ x: this.dir.x * this.v + (cv?.x || 0), y: 0, z: this.dir.z * this.v + (cv?.z || 0) }, go); const s = this.v * DT; this.dist += s; if (go) for (const f of this.onMove) f(s); }
+  post() { if (this.car) { this.p.addScaledVector(this.car, DT); this.x = this.p.x; this.z = this.p.z; } this.b.setTranslation(this.p, false); }
   wake() { const r = this.len / 2 + 2; for (const i of this.w.items) { const p = i.body.translation(); if (Math.abs(p.x - this.x) < r && Math.abs(p.z - this.z) < r) i.body.wakeUp(); } }
 }
