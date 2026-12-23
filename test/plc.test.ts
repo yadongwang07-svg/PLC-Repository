@@ -57,5 +57,9 @@ END_CASE;
   { // 跳转
     const c = go(mk(p => { ob(p).nets = [N('', '=JMP:L1'.replace('=JMP:L1', '%M100.0 =%M101.0')), N('', '=%M101.1')]; ob(p).nets![0].s.push({ id: 9001, t: 'O', op: 'JMP', a: 'L1' }); ob(p).nets!.push(newNet('', [{ id: 9002, t: 'O', op: 'LABEL', a: 'L1' }, ...lad('=%M101.2')])); })); c.poke('%M100.0', 1); c.scan(.01); t.eq(c.peek('%M101.1'), false, 'JMP 跳过'); t.eq(c.peek('%M101.2'), true, 'LABEL 执行');
   }
+  { // 博途 SCL 写法兼容：REGION、嵌套注释、EN/ENO、类型后缀、外设直读
+    const c = go(mk(p => { tag(p, 'A Bool %M0.0; I Int %MW4; D DInt %MD8; X Bool %M0.1; Y Bool %M0.2; In Bool %I0.0'); p.blocks.push(B({ kind: 'FC', num: 3, name: 'F', lang: 'SCL', iface: iface('in p:Int\nret Int'), code: 'IF #p < 0 THEN ENO := FALSE; END_IF; #F := #p * 2;' })); ob(p).lang = 'SCL'; ob(p).nets = undefined; ob(p).code = 'REGION 我的 区域 1\n(* a (* b *) c *) "I" := "F"(3);\nEND_REGION 结束\n"D" := MIN_DINT(IN1 := 7, IN2 := LIMIT_DINT(MN := 0, IN := 99, MX := 50));\n"F"(EN := "A", p := -1, ENO => "X");\n"F"(p := 1, ENO => "Y");\nREGION\nEND_REGION;'; }));
+    c.scan(.01); t.eq(v(c, '"I"'), 6, 'REGION 内语句执行'); t.eq(v(c, '"D"'), 7, 'MIN_DINT'); t.eq(v(c, '"X"'), false, 'EN=0 时 ENO=0'); t.eq(v(c, '"Y"'), true, 'ENO=1'); set(c, '"A"', true); c.scan(.01); t.eq(v(c, '"X"'), false, '块内 ENO := FALSE');
+  }
   return t.done();
 }
