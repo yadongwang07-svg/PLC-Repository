@@ -290,9 +290,9 @@ export class Gen {
   }
   lab = new Map<string, number>();
   ser(s: Elem[], pin: string): { code: string; out: string } {
-    let code = '', p = pin; const taps: [Elem, string][] = [];
-    s.forEach((e, i) => { if (e.t === 'T') { taps.push([e, p]); return; } try { const r = this.elem(e, p, i === s.length - 1); code += r.code; p = r.out; } catch (x: any) { if (!(x instanceof PlcError)) throw x; this.msgs.push({ sev: 'error', block: this.b.name, net: this.net, el: e.id, text: x.message }); } });
-    for (const [e, q] of taps) { const k = this.fl(e.id); if (!e.s!.length) this.msgs.push({ sev: 'error', block: this.b.name, net: this.net, el: e.id, text: '打开的分支没有连接任何指令，请放入线圈/功能框，或关闭该分支' }); else { const l = e.s![e.s!.length - 1]; if (l.t === 'C') this.msgs.push({ sev: 'error', block: this.b.name, net: this.net, el: l.id, text: '分支不完整：未以线圈或功能框结束，也没有闭合到主路径' }); } code += `F[${k}]=${q}?1:0;` + this.ser(e.s!, q).code; }
+    let code = '', p = pin; const groups: [Elem, string][][] = []; let lastTap = -2;
+    s.forEach((e, i) => { if (e.t === 'T') { if (lastTap === i - 1) groups[groups.length - 1].push([e, p]); else groups.push([[e, p]]); lastTap = i; return; } try { const r = this.elem(e, p, i === s.length - 1); code += r.code; p = r.out; } catch (x: any) { if (!(x instanceof PlcError)) throw x; this.msgs.push({ sev: 'error', block: this.b.name, net: this.net, el: e.id, text: x.message }); } });
+    for (const [e, q] of groups.reverse().flat()) { const k = this.fl(e.id); if (!e.s!.length) this.msgs.push({ sev: 'error', block: this.b.name, net: this.net, el: e.id, text: '打开的分支没有连接任何指令，请放入线圈/功能框，或关闭该分支' }); else { const l = e.s![e.s!.length - 1]; if (l.t === 'C') this.msgs.push({ sev: 'error', block: this.b.name, net: this.net, el: l.id, text: '分支不完整：未以线圈或功能框结束，也没有闭合到主路径' }); } code += `F[${k}]=${q}?1:0;` + this.ser(e.s!, q).code; }
     return { code, out: p };
   }
   elem(e: Elem, p: string, _last: boolean): { code: string; out: string } {

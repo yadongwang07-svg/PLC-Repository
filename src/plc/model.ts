@@ -66,7 +66,7 @@ export function lad(src: string): Elem[] {
         const bx = /^((?:[A-Z][A-Za-z_0-9]*)|"[^"]+")(?::([A-Za-z]+))?(?:@((?:#[\p{L}\p{N}_]+|"[^"]+")(?:\.[\p{L}\p{N}_]+)*))?\[\s/u.exec(src.slice(i));
         if (bx) {
           i += bx[0].length; const pins: Record<string, Pin> = {}; const e = E({ t: 'B', name: bx[1].replace(/"/g, ''), ty: bx[2], inst: bx[3], pins });
-          for (; ;) { ws(); if (src[i] === ']') { i++; break; } if (src[i] === ',') { i++; continue; } const pm = /^([\p{L}_][\p{L}\p{N}_]*)\s*(:=|=>)\s*/u.exec(src.slice(i)); if (!pm) err('引脚'); i += pm![0].length; if (src[i] === '(' && pm![2] === ':=') { i++; const s = series(); if (src[i++] !== ')') err(')'); pins[pm![1]] = { s }; } else pins[pm![1]] = { o: operand(/[\s,]/) }; }
+          for (; ;) { ws(); if (src[i] === ']') { i++; break; } if (src[i] === ',') { i++; continue; } const pm = /^([\p{L}_][\p{L}\p{N}_]*)\s*(:=|=>)\s*/u.exec(src.slice(i)); if (!pm) err('引脚'); i += pm![0].length; if (src[i] === '(' && pm![2] === ':=') { i++; let s = series(); if (src[i] === '|') { const br = [s]; while (src[i] === '|') { i++; br.push(series()); } s = [E({ t: 'P', br })]; } if (src[i++] !== ')') err(')'); pins[pm![1]] = { s }; } else pins[pm![1]] = { o: operand(/[\s,]/) }; }
           const ex = Object.keys(pins).map(k => /^IN(\d+)$/.exec(k)).filter(Boolean).map(x => +x![1]); if (ex.length && Math.max(...ex) > 2) e.n = Math.max(...ex); out.push(e); continue;
         }
         out.push(E({ t: 'C', op: 'NO', a: operand(S) }));
