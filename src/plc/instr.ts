@@ -1,0 +1,45 @@
+// 指令目录：梯形图功能框的引脚、分类、说明；SCL 与 LAD 共用
+import { SYS, SYSNAME, tname, FbT } from './types';
+export interface IPin { n: string; d: 'i' | 'o'; t?: string; main?: boolean; opt?: boolean; hid?: boolean }
+export interface Instr { n: string; cat: string; title: string; desc: string; pins: IPin[]; inst?: string; gen?: boolean; ext?: boolean; types?: string[]; en?: boolean }
+export const INSTR: Record<string, Instr> = {};
+const NUMT = ['Int', 'DInt', 'Real', 'LReal', 'SInt', 'USInt', 'UInt', 'UDInt', 'Time'], RT = ['Real', 'LReal'], BT = ['Byte', 'Word', 'DWord', 'LWord'], IT = ['SInt', 'Int', 'DInt', 'USInt', 'UInt', 'UDInt'];
+const pin = (s: string): IPin[] => s.split(/\s+/).filter(Boolean).map(x => { const o = x[0] === '>'; if (o) x = x.slice(1); const m = x[0] === '*'; if (m) x = x.slice(1); const q = x.endsWith('?'); if (q) x = x.slice(0, -1); const [n, t] = x.split(':'); return { n, t, d: o ? 'o' : 'i', main: m, opt: q }; });
+const add = (n: string, cat: string, title: string, pins: string, desc: string, o: Partial<Instr> = {}) => { INSTR[n.toUpperCase()] = { n, cat, title, desc, pins: pin(pins), en: true, ...o }; };
+const T = '定时器操作', C = '计数器操作', M = '数学函数', V = '移动操作', X = '转换操作', W = '字逻辑运算', S = '移位和循环', L = '位逻辑运算';
+add('TON', T, '接通延时', '*IN:Bool PT:Time >*Q:Bool >ET:Time?', 'IN 为 1 持续达到 PT 后 Q 才变 1；IN 断开立即复位。通俗讲：按住不放够时间才生效。', { inst: 'IEC_TIMER', en: false });
+add('TOF', T, '关断延时', '*IN:Bool PT:Time >*Q:Bool >ET:Time?', 'IN 变 1 时 Q 立即为 1；IN 变 0 后再延时 PT 才断开。通俗讲：楼道灯，松手后还亮一会儿。', { inst: 'IEC_TIMER', en: false });
+add('TP', T, '生成脉冲', '*IN:Bool PT:Time >*Q:Bool >ET:Time?', 'IN 上升沿触发一个固定宽度 PT 的脉冲，中途不受 IN 影响。', { inst: 'IEC_TIMER', en: false });
+add('TONR', T, '时间累加器', '*IN:Bool R:Bool PT:Time >*Q:Bool >ET:Time?', '累计 IN 为 1 的总时间，R 复位。通俗讲：能暂停的秒表。', { inst: 'TONR_TIME', en: false });
+add('CTU', C, '加计数', '*CU:Bool R:Bool PV:# >*Q:Bool >CV:#?', 'CU 上升沿 CV 加 1，CV>=PV 时 Q=1，R 清零。', { inst: 'IEC_COUNTER', en: false, types: ['Int', 'DInt', 'UInt', 'UDInt', 'SInt', 'USInt'] });
+add('CTD', C, '减计数', '*CD:Bool LD:Bool PV:# >*Q:Bool >CV:#?', 'CD 上升沿 CV 减 1，CV<=0 时 Q=1，LD 装载 PV。', { inst: 'IEC_COUNTER', en: false, types: ['Int', 'DInt', 'UInt', 'UDInt', 'SInt', 'USInt'] });
+add('CTUD', C, '加减计数', '*CU:Bool CD:Bool R:Bool LD:Bool PV:# >*QU:Bool >QD:Bool? >CV:#?', '可加可减的计数器。', { inst: 'IEC_COUNTER', en: false, types: ['Int', 'DInt', 'UInt', 'UDInt', 'SInt', 'USInt'] });
+add('R_TRIG', L, '检测信号上升沿', '*CLK:Bool >*Q:Bool', 'CLK 从 0→1 的那一个扫描周期 Q=1。', { inst: 'R_TRIG', en: false });
+add('F_TRIG', L, '检测信号下降沿', '*CLK:Bool >*Q:Bool', 'CLK 从 1→0 的那一个扫描周期 Q=1。', { inst: 'F_TRIG', en: false });
+add('P_TRIG', L, '扫描 RLO 的信号上升沿', '*CLK:Bool BIT:Bool >*Q:Bool', '检测左侧能流的上升沿，BIT 为边沿存储位。', { en: false });
+add('N_TRIG', L, '扫描 RLO 的信号下降沿', '*CLK:Bool BIT:Bool >*Q:Bool', '检测左侧能流的下降沿，BIT 为边沿存储位。', { en: false });
+add('SR', L, '复位优先触发器', '*S:Bool R1:Bool BIT:Bool >*Q:Bool', 'S 置位，R1 复位，同时为 1 时复位优先。', { en: false });
+add('RS', L, '置位优先触发器', '*R:Bool S1:Bool BIT:Bool >*Q:Bool', 'R 复位，S1 置位，同时为 1 时置位优先。', { en: false });
+add('IN_RANGE', '比较操作', '值在范围内', '*IN:Bool MIN:# VAL:# MAX:# >*Q:Bool', 'MIN<=VAL<=MAX 时能流通过。', { en: false, types: NUMT });
+add('OUT_RANGE', '比较操作', '值超出范围', '*IN:Bool MIN:# VAL:# MAX:# >*Q:Bool', 'VAL<MIN 或 VAL>MAX 时能流通过。', { en: false, types: NUMT });
+for (const [n, t] of [['ADD', '加'], ['MUL', '乘']]) add(n, M, t, 'IN1:# IN2:# >OUT:#', `OUT = IN1 ${n === 'ADD' ? '+' : '×'} IN2，可扩展输入。`, { ext: true, types: NUMT });
+for (const [n, t] of [['SUB', '减'], ['DIV', '除'], ['MOD', '返回除法的余数']]) add(n, M, t, 'IN1:# IN2:# >OUT:#', t, { types: n === 'MOD' ? IT : NUMT });
+add('CALCULATE', M, '计算', 'EXPR IN1:# IN2:# >OUT:#', '自定义表达式，例如 (IN1+IN2)*IN3。', { ext: true, types: NUMT });
+add('NEG', M, '取反', 'IN:# >OUT:#', 'OUT = -IN', { types: NUMT }); add('ABS', M, '计算绝对值', 'IN:# >OUT:#', 'OUT = |IN|', { types: NUMT });
+add('INC', M, '递增', 'IN_OUT:#', 'IN_OUT 加 1', { types: IT }); add('DEC', M, '递减', 'IN_OUT:#', 'IN_OUT 减 1', { types: IT });
+add('MIN', M, '获取最小值', 'IN1:# IN2:# >OUT:#', '取最小值', { ext: true, types: NUMT }); add('MAX', M, '获取最大值', 'IN1:# IN2:# >OUT:#', '取最大值', { ext: true, types: NUMT });
+add('LIMIT', M, '设置限值', 'MN:# IN:# MX:# >OUT:#', '把 IN 限制在 MN~MX 之间', { types: NUMT });
+for (const [n, t] of [['SQR', '计算平方'], ['SQRT', '计算平方根'], ['LN', '自然对数'], ['EXP', '指数'], ['SIN', '正弦'], ['COS', '余弦'], ['TAN', '正切'], ['ASIN', '反正弦'], ['ACOS', '反余弦'], ['ATAN', '反正切'], ['FRAC', '返回小数']]) add(n, M, t, 'IN:# >OUT:#', t, { types: RT });
+add('MOVE', V, '移动值', 'IN:# >OUT1:#', '把 IN 复制到 OUT1', { types: ['Variant'] }); add('SWAP', V, '交换', 'IN:# >OUT:#', '交换字节顺序', { types: ['Word', 'DWord'] });
+add('MOVE_BLK', V, '块移动', 'IN:# COUNT:UInt >OUT:#', '从 IN 指定的数组元素开始复制 COUNT 个'); add('FILL_BLK', V, '填充块', 'IN:# COUNT:UInt >OUT:#', '用 IN 填充 COUNT 个数组元素');
+add('CONVERT', X, '转换值', 'IN:# >OUT:#', '数据类型转换，OUT 的类型由操作数决定'); add('ROUND', X, '取整', 'IN:Real >OUT:#', '四舍六入五成双', {}); add('TRUNC', X, '截尾取整', 'IN:Real >OUT:#', '直接去掉小数'); add('CEIL', X, '浮点数向上取整', 'IN:Real >OUT:#', '向上取整'); add('FLOOR', X, '浮点数向下取整', 'IN:Real >OUT:#', '向下取整');
+add('NORM_X', X, '标准化', 'MIN:# VALUE:# MAX:# >OUT:Real', '(VALUE-MIN)/(MAX-MIN)，把原始值变成 0.0~1.0', { types: NUMT }); add('SCALE_X', X, '缩放', 'MIN:# VALUE:Real MAX:# >OUT:#', 'VALUE*(MAX-MIN)+MIN，把 0.0~1.0 变成工程量', { types: NUMT });
+add('AND', W, '“与”运算', 'IN1:# IN2:# >OUT:#', '按位与', { ext: true, types: BT }); add('OR', W, '“或”运算', 'IN1:# IN2:# >OUT:#', '按位或', { ext: true, types: BT }); add('XOR', W, '“异或”运算', 'IN1:# IN2:# >OUT:#', '按位异或', { ext: true, types: BT }); add('INV', W, '求反码', 'IN:# >OUT:#', '按位取反', { types: [...BT, ...IT] });
+add('SEL', W, '选择', 'G:Bool IN0:# IN1:# >OUT:#', 'G=0 选 IN0，G=1 选 IN1', { types: NUMT }); add('MUX', W, '多路复用', 'K:Int IN0:# IN1:# ELSE:# >OUT:#', '按 K 选择输入', { types: NUMT });
+for (const [n, t] of [['SHR', '右移'], ['SHL', '左移'], ['ROR', '循环右移'], ['ROL', '循环左移']]) add(n, S, t, 'IN:# N:UInt >OUT:#', t, { types: [...BT, ...IT] });
+add('CONCAT', '字符串', '合并字符串', 'IN1:String IN2:String >OUT:String', '拼接字符串'); add('LEN', '字符串', '字符串长度', 'IN:String >OUT:Int', '返回长度'); add('RD_LOC_T', '日期和时间', '读取本地时间', '>OUT:DTL >RET_VAL:Int?', '读取 CPU 时钟'); add('RD_SYS_T', '日期和时间', '读取系统时间', '>OUT:DTL >RET_VAL:Int?', '读取 CPU 时钟');
+const sysd: Record<string, [string, string, string]> = { CTRL_HSC: ['计数', '控制高速计数器', '修改高速计数器的当前值、方向、参考值。通俗讲：给电子卷尺清零或设定目标。'], PID_COMPACT: ['PID 控制', '通用 PID 控制器', '自动调节输出使 Input 跟随 Setpoint。通俗讲：像老师傅看着温度表拧阀门。'], MC_POWER: ['Motion Control', '启用/禁用轴', '伺服使能。通俗讲：给电机“上电抱紧”。'], MC_RESET: ['Motion Control', '确认错误', '复位轴故障'], MC_HOME: ['Motion Control', '归位轴', '回原点，建立坐标。Mode 3 = 主动回零。'], MC_HALT: ['Motion Control', '暂停轴', '减速停止'], MC_STOP: ['Motion Control', '停止轴', '停止并禁止新命令'], MC_MOVEABSOLUTE: ['Motion Control', '绝对定位', '移动到坐标 Position'], MC_MOVERELATIVE: ['Motion Control', '相对定位', '从当前位置再走 Distance'], MC_MOVEVELOCITY: ['Motion Control', '速度运行', '以给定速度连续运行'], MC_MOVEJOG: ['Motion Control', '点动', '按住就走，松开就停'] };
+for (const k in sysd) INSTR[k] = { n: SYSNAME[k] || k, cat: sysd[k][0], title: sysd[k][1], desc: sysd[k][2], inst: k, en: true, pins: SYS[k].filter(m => m.sec).map(m => ({ n: m.name, d: m.sec === 'out' ? 'o' : 'i', t: (m.ty as FbT).k === 'fb' ? 'TO_PositioningAxis' : tname(m.ty), opt: m.sec === 'out' || !/^(Axis|Execute|Enable|Position|Distance|Velocity|HSC|Setpoint|Input|JogForward|JogBackward)$/.test(m.name) })) };
+export const CONTACTS: [string, string, string][] = [['NO', '常开触点', L], ['NC', '常闭触点', L], ['NOT', '取反 RLO', L], ['P', '扫描操作数的信号上升沿', L], ['N', '扫描操作数的信号下降沿', L], ['==', '等于', '比较操作'], ['<>', '不等于', '比较操作'], ['>=', '大于或等于', '比较操作'], ['<=', '小于或等于', '比较操作'], ['>', '大于', '比较操作'], ['<', '小于', '比较操作']];
+export const COILS: [string, string, string][] = [['=', '赋值（线圈）', L], ['/=', '赋值取反', L], ['S', '置位输出', L], ['R', '复位输出', L], ['SET_BF', '置位位域', L], ['RESET_BF', '复位位域', L], ['P', '在信号上升沿置位操作数', L], ['N', '在信号下降沿置位操作数', L], ['RT', '复位定时器', T], ['JMP', '若 RLO=1 则跳转', '程序控制指令'], ['JMPN', '若 RLO=0 则跳转', '程序控制指令'], ['LABEL', '跳转标签', '程序控制指令'], ['RET', '返回', '程序控制指令']];
+export const isCmp = (op?: string) => !!op && ['==', '<>', '>=', '<=', '>', '<'].includes(op);
