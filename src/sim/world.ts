@@ -1,5 +1,5 @@
 // 仿真世界：Rapier 刚体物理 + 信号(IO) + 物料 + 平滑插值
-import * as THREE from 'three'; import RAPIER from '@dimforge/rapier3d-compat'; import { Servo } from '../plc/motion'; import type { Cpu } from '../plc/runtime';
+import * as THREE from 'three'; import RAPIER from '@dimforge/rapier3d-compat'; import { Servo } from '../plc/motion'; import type { Cpu } from '../plc/runtime'; import type { Drive } from '../plc/drive';
 export const DT = 0.01; export const G = { FIX: 1, ITEM: 2, MACH: 4, MAN: 8, NPC: 16 };
 export const grp = (m: number, f: number) => ((m << 16) | f) >>> 0;
 const GF = grp(G.FIX, G.ITEM | G.MAN), GM = grp(G.MACH, G.ITEM | G.MAN), GI = grp(G.ITEM, 0xffff), GN = grp(G.NPC, G.ITEM | G.MAN);
@@ -17,7 +17,8 @@ export class World {
   sig(k: SK, name: string, cm: string, at: THREE.Object3D, off: [number, number, number] = [0, .12, 0], type?: string): Sig { let n = name, i = 2; while (this.names.has(n)) n = `${name}_${i++}`; this.names.add(n); let addr: string; if (k === 'DI' || k === 'DO') { const b = this.c[k]++; addr = `%${k === 'DI' ? 'I' : 'Q'}${b >> 3}.${b & 7}`; } else { addr = `%${k === 'AI' ? 'I' : 'Q'}W${this.c[k]}`; this.c[k] += 2; } const s: Sig = { name: n, k, addr, type: type || (k[0] === 'D' ? 'Bool' : 'Int'), v: k[0] === 'D' ? false : 0, cm, at, off: new THREE.Vector3(...off) }; this.sigs.push(s); return s; }
   di(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('DI', n, cm, at, off); } do(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('DO', n, cm, at, off); } ai(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('AI', n, cm, at, off); } ao(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('AO', n, cm, at, off); }
   servo(name: string, min: number, max: number, v: number, start = 0) { const s = new Servo(name, min, max, v, start); this.servos.set(name, s); return s; }
-  attach(cpu: Cpu) { cpu.servos = this.servos; cpu.encoders = this.encs; }
+  attach(cpu: Cpu) { cpu.servos = this.servos; cpu.encoders = this.encs; cpu.drives = this.drives; }
+  /** 总线驱动器（报文 111 / 3+750），PLC 通过过程数据字控制 */ drives: Drive[] = [];
   /** 按映射给现场信号重新编址；未映射的点若与别人撞地址，移到空闲区 */
   readdr(m: Record<string, string>) { const use = new Set<string>(), left: Sig[] = []; for (const s of this.sigs) { s.a0 ??= s.addr; const a = m[s.name]; if (a && !use.has(a)) { s.addr = a; use.add(a); } else left.push(s); } let n = 200; for (const s of left) { let a = s.a0!; if (use.has(a)) { const q = a[1]; do { a = s.k[0] === 'D' ? `%${q}${n}.0` : `%${q}W${n}`; n += 2; } while (use.has(a)); } s.addr = a; use.add(a); } }
   toCpu(c: Cpu) { for (const s of this.sigs) if (s.k === 'DI') c.poke(s.addr, s.v); else if (s.k === 'AI') c.poke(s.addr, Math.round(s.v)); }
@@ -46,7 +47,7 @@ export class World {
   // ---- 主循环 ----
   private v = new THREE.Vector3(); private q = new THREE.Quaternion(); private s = new THREE.Vector3(); private m = new THREE.Matrix4();
   step(cpu?: Cpu) {
-    if (cpu) { this.toCpu(cpu); cpu.scan(DT); this.fromCpu(cpu); } this.t += DT; for (const s of this.servos.values()) s.step(DT); for (const d of this.devs) d.step(DT);
+    if (cpu) { this.toCpu(cpu); for (const d of this.drives) d.put(cpu); cpu.scan(DT); this.fromCpu(cpu); for (const d of this.drives) d.get(cpu); } this.t += DT; for (const d of this.drives) d.step(DT); for (const s of this.servos.values()) s.step(DT); for (const d of this.devs) d.step(DT);
     for (const k of this.kins) { k.o.updateWorldMatrix(true, false); k.o.matrixWorld.decompose(this.v, this.q, this.s); k.b.setNextKinematicTranslation(this.v); k.b.setNextKinematicRotation(this.q); }
     for (const i of this.items) if (i.follow) { i.follow.o.updateWorldMatrix(true, false); this.m.multiplyMatrices(i.follow.o.matrixWorld, i.follow.m).decompose(this.v, this.q, this.s); i.body.setNextKinematicTranslation(this.v); i.body.setNextKinematicRotation(this.q); }
     for (const c of this.convs) c.pre(); this.phys.step(); for (const c of this.convs) c.post();

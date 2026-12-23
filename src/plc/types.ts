@@ -37,6 +37,7 @@ export const SYS: Record<string, TM[]> = {
   R_TRIG: tm('CLK:Bool:in;Q:Bool:out;Stat_Bit:Bool'), F_TRIG: tm('CLK:Bool:in;Q:Bool:out;Stat_Bit:Bool'),
   CTRL_HSC: tm('HSC:UInt:in;DIR:Bool:in;CV:Bool:in;RV:Bool:in;PERIOD:Bool:in;NEW_DIR:Int:in;NEW_CV:DInt:in;NEW_RV:DInt:in;NEW_PERIOD:Int:in;BUSY:Bool:out;STATUS:Word:out'),
   PID_COMPACT: tm('Setpoint:Real:in;Input:Real:in;Input_PER:Word:in;Disturbance:Real:in;ManualEnable:Bool:in;ManualValue:Real:in;ErrorAck:Bool:in;Reset:Bool:in;ModeActivate:Bool:in;Mode:Int:in;ScaledInput:Real:out;Output:Real:out;Output_PER:Word:out;Output_PWM:Bool:out;SetpointLimit_H:Bool:out;SetpointLimit_L:Bool:out;InputWarning_H:Bool:out;InputWarning_L:Bool:out;State:Int:out;Error:Bool:out;ErrorBits:DWord:out;Gain:Real;Ti:Real;Td:Real;OutputUpperLimit:Real;OutputLowerLimit:Real;CycleTime:Real'),
+  SINA_POS: tm('ModePos:Int:in;EnableAxis:Bool:in;CancelTraversing:Bool:in;IntermediateStop:Bool:in;Positive:Bool:in;Negative:Bool:in;Jog1:Bool:in;Jog2:Bool:in;FlyRef:Bool:in;AckError:Bool:in;ExecuteMode:Bool:in;Position:DInt:in;Velocity:DInt:in;OverV:Int:in;OverAcc:Int:in;OverDec:Int:in;ConfigEPos:DWord:in;HWIDSTW:UInt:in;HWIDZSW:UInt:in;AxisEnabled:Bool:out;AxisPosOk:Bool:out;AxisRef:Bool:out;AxisWarn:Bool:out;AxisError:Bool:out;Lockout:Bool:out;ActVelocity:DInt:out;ActPosition:DInt:out;ActMode:Int:out;EPosZSW1:Word:out;EPosZSW2:Word:out;ActWarn:Word:out;ActFault:Word:out;Error:Bool:out;Status:Int:out;DiagID:Word:out'),
   MC_POWER: tm('Axis:TO:inout;Enable:Bool:in;StartMode:Int:in;StopMode:Int:in;Status:Bool:out;Busy:Bool:out;Error:Bool:out;ErrorID:Word:out;ErrorInfo:Word:out'),
   MC_RESET: tm('Axis:TO:inout;Execute:Bool:in;Restart:Bool:in;Done:Bool:out;Busy:Bool:out;Error:Bool:out;ErrorID:Word:out;ErrorInfo:Word:out'),
   MC_HOME: tm('Axis:TO:inout;Execute:Bool:in;Position:LReal:in;Mode:Int:in;' + MCB + ';ReferenceMarkPosition:LReal:out'),
@@ -59,7 +60,7 @@ export const TO_T: FbT = { k: 'fb', name: 'TO_PositioningAxis', m: TO_M, sys: tr
 for (const k in SYS) for (const m of SYS[k]) if ((m.ty as Prim).n === 'TO') m.ty = TO_T;
 export const DTL_T: StructT = { k: 's', name: 'DTL', m: tm('YEAR:UInt;MONTH:USInt;DAY:USInt;WEEKDAY:USInt;HOUR:USInt;MINUTE:USInt;SECOND:USInt;NANOSECOND:UDInt') };
 /** 系统 FB 的博途显示名 */
-export const SYSNAME: Record<string, string> = { PID_COMPACT: 'PID_Compact', MC_POWER: 'MC_Power', MC_RESET: 'MC_Reset', MC_HOME: 'MC_Home', MC_HALT: 'MC_Halt', MC_STOP: 'MC_Stop', MC_MOVEABSOLUTE: 'MC_MoveAbsolute', MC_MOVERELATIVE: 'MC_MoveRelative', MC_MOVEVELOCITY: 'MC_MoveVelocity', MC_MOVEJOG: 'MC_MoveJog' };
+export const SYSNAME: Record<string, string> = { PID_COMPACT: 'PID_Compact', SINA_POS: 'SINA_POS', MC_POWER: 'MC_Power', MC_RESET: 'MC_Reset', MC_HOME: 'MC_Home', MC_HALT: 'MC_Halt', MC_STOP: 'MC_Stop', MC_MOVEABSOLUTE: 'MC_MoveAbsolute', MC_MOVERELATIVE: 'MC_MoveRelative', MC_MOVEVELOCITY: 'MC_MoveVelocity', MC_MOVEJOG: 'MC_MoveJog' };
 
 export interface TypeEnv { fb(name: string): TM[] | undefined; udt(name: string): Member[] | undefined; konst(name: string): number | undefined; canon(name: string): string }
 
@@ -84,7 +85,7 @@ export function parseType(s0: string, env?: TypeEnv, sub?: Member[], depth = 0):
   if (SYS[u]) return { k: 'fb', name: u, m: SYS[u], sys: true };
   const nm = s.replace(/^"|"$/g, '');
   const ud = env?.udt(nm); if (ud) return { k: 's', name: env!.canon(nm), m: ud.map(x => mem(x, env, depth)) };
-  const fb = env?.fb(nm); if (fb) return { k: 'fb', name: env!.canon(nm), m: fb };
+  const fb = env?.fb(nm); if (fb) return { k: 'fb', name: env!.canon(nm), m: fb }; const lib = nm.toUpperCase(); if (SYS[lib]) return { k: 'fb', name: lib, m: SYS[lib], sys: true };
   throw new PlcError(`未知的数据类型 “${s}”`);
 }
 const mem = (x: Member, env: TypeEnv | undefined, d: number): TM => ({ name: x.name, ty: parseType(x.type, env, x.m, d + 1), start: x.start, comment: x.comment, retain: x.retain });
@@ -160,6 +161,7 @@ export function defVal(t: Type, start?: string, konst?: (n: string) => any): any
       const o: any = {}; for (const m of t.m) o[m.name] = defVal(m.ty, m.start, konst);
       if (t.k === 'fb' && t.name === 'PID_COMPACT') Object.assign(o, { Gain: 1, Ti: 20, Td: 0, OutputUpperLimit: 100, CycleTime: 0.1, Mode: 3 });
       if (t.k === 'fb' && t.name === 'MC_POWER') Object.assign(o, { StartMode: 1 });
+      if (t.k === 'fb' && t.name === 'SINA_POS') Object.assign(o, { CancelTraversing: true, IntermediateStop: true, OverV: 100, OverAcc: 100, OverDec: 100, ConfigEPos: 3 });
       return o;
     }
     case 'lit': return 0;

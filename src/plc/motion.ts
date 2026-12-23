@@ -2,11 +2,11 @@
 import type { AxisCfg } from './model';
 /** 伺服硬件（由 3D 场景里的设备创建）。单位 mm 或 ° */
 export class Servo {
-  pos = 0; vel = 0; enabled = false; ready = true; fault = false; cmd = 0; torque = 0; home = 0; clamp?: (p: number) => number; load = 1; follow = 0; /** 推荐加速度（防止货物滑移） */ acc?: number;
+  pos = 0; vel = 0; enabled = false; ready = true; fault = false; cmd = 0; torque = 0; home = 0; clamp?: (p: number) => number; load = 1; follow = 0; /** 推荐加速度（防止货物滑移） */ acc?: number; /** 位置由设备模型求解（有外力、碰撞） */ ext = false;
   constructor(public name: string, public min: number, public max: number, public vmax: number, start = 0) { this.pos = this.cmd = start; }
   get atHome() { return this.pos <= this.home + 1; } get hwMin() { return this.pos <= this.min + 0.01; } get hwMax() { return this.pos >= this.max - 0.01; }
   step(dt: number) {
-    let v: number; if (this.enabled) { const e = this.cmd - this.pos; v = Math.max(-this.vmax * 1.3, Math.min(this.vmax * 1.3, e * Math.min(60, 1 / dt))); } else { v = this.vel * Math.max(0, 1 - 6 * dt); this.cmd = this.pos; }
+    if (this.ext) return; let v: number; if (this.enabled) { const e = this.cmd - this.pos; v = Math.max(-this.vmax * 1.3, Math.min(this.vmax * 1.3, e * Math.min(60, 1 / dt))); } else { v = this.vel * Math.max(0, 1 - 6 * dt); this.cmd = this.pos; }
     let np = this.pos + v * dt; if (this.clamp) np = this.clamp(np); if (np < this.min) np = this.min; if (np > this.max) np = this.max; const nv = (np - this.pos) / dt; this.torque += (Math.min(1, Math.abs(nv - this.vel) / dt / 6000 * this.load + Math.abs(nv) / this.vmax * 0.25) - this.torque) * 0.2; this.vel = nv; this.pos = np; this.follow = this.cmd - np;
   }
 }

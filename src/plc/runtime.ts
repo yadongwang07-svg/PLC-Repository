@@ -1,6 +1,6 @@
 // PLC 运行时：过程映像、扫描循环、组织块、定时器计数器、诊断缓冲区
 import { Program, CBlock, TagDef, parseAddr } from './compiler';
-import { AxisTO, Servo, MC } from './motion';
+import { AxisTO, Servo, MC } from './motion'; import { sinaPos, Drive } from './drive';
 import { same, wrapV } from './types';
 import type { Project } from './model';
 export class PlcStop extends Error { }
@@ -40,7 +40,7 @@ export const SYSF: Record<string, (i: any, C: Cpu) => void> = {
     if (man) { i.Output = Math.min(hi, Math.max(lo, i.ManualValue)); i._i = i.Output; } else if (i.State === 3) { const e = i.Setpoint - pv; if (dt > 0) { const d = -(pv - i._pv) / dt; i._d += (d - i._d) * Math.min(1, dt * 4); const p = i.Gain * e; const u = p + i._i + i.Gain * i.Td * i._d; if (i.Ti > 0 && !((u > hi && e > 0) || (u < lo && e < 0))) i._i += i.Gain * e * dt / i.Ti; i._i = Math.min(hi, Math.max(lo, i._i)); } i.Output = Math.fround(Math.min(hi, Math.max(lo, i.Gain * e + i._i + i.Gain * i.Td * i._d)) + i.Disturbance); } else i.Output = 0;
     i._pv = pv; i.Output_PER = Math.round(Math.max(0, Math.min(1, (i.Output - lo) / (hi - lo))) * 27648); const cyc = C.t % 1000 / 1000; i.Output_PWM = cyc < (i.Output - lo) / (hi - lo);
   },
-  ...MC,
+  SINA_POS: sinaPos, ...MC,
 };
 export interface Hsc { raw: () => number; off: number; dir: number; rv: number; used: boolean; last: number; hwint: boolean; name: string }
 export interface Diag { t: number; at: string; text: string; sev: 'info' | 'warn' | 'error' }
@@ -56,7 +56,7 @@ export class Cpu {
     this.hsc = Array.from({ length: 6 }, (_, i) => { const c = p.hsc.find(h => h.ch === i + 1); const enc = c && this.encoders.get(c.encoder); return { raw: enc || (() => 0), off: enc ? enc() - (c!.init || 0) : 0, dir: 1, rv: c?.rv || 0, used: !!c, last: 0, hwint: !!c?.hwint, name: c?.name || '' }; });
     this.obs = [...prog.blocks.values()].filter(b => b.kind === 'OB'); this.error = false; this.lastErr = ''; this.cyc = []; this.log('程序已下载到 CPU'); if (!run) this.mode = 'STOP'; else this.arm();
   }
-  servos = new Map<string, Servo>(); encoders = new Map<string, () => number>();
+  servos = new Map<string, Servo>(); encoders = new Map<string, () => number>(); drives: Drive[] = [];
   private arm() { this.cyc = this.obs.filter(b => b.event === 'cyclic').map(b => ({ b, next: this.t + (b.interval || 100) })); }
   mk(n: string) { return this.prog!.blocks.get(n)!.mkI(); }
   call(n: string, inst: any) { const b = this.prog!.blocks.get(n)!; if (++this.depth > 40) { this.depth = 0; throw new PlcStop('块调用嵌套过深（可能递归调用）：' + n); } b.run(inst, b.mkT()); this.depth--; } depth = 0;
