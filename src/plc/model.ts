@@ -19,7 +19,7 @@ export interface HscCfg { ch: number; name: string; encoder: string; init?: numb
 export interface WatchTable { name: string; rows: { expr: string; fmt?: string; mod?: string }[] }
 export interface Project {
   fmt: 'plantforge'; ver: 1; name: string; author?: string; created?: string; cpu: { model: string; cycle: number; sysByte?: number; clkByte?: number };
-  tables: TagTable[]; blocks: Block[]; watch: WatchTable[]; axes: AxisCfg[]; hsc: HscCfg[]; scene: { tpl: string; opt: Record<string, any> }; done?: string[];
+  tables: TagTable[]; blocks: Block[]; watch: WatchTable[]; axes: AxisCfg[]; hsc: HscCfg[]; scene: { tpl: string; opt: Record<string, any>; /** 现场信号 → 重新分配的地址 */ io?: Record<string, string> }; done?: string[];
 }
 let uid = 1; export const newId = () => ++uid; export const bumpId = (n: number) => { if (n >= uid) uid = n + 1; };
 export const bid = () => 'b' + Math.random().toString(36).slice(2, 9);
