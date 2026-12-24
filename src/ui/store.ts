@@ -2,8 +2,8 @@
 import { useEffect, useReducer } from 'preact/hooks'; import { Project, Block, newProject, fixIds, bid, findBlock, allTags, freeName, freeNum, emptyIface, newNet } from '../plc/model'; import { compile, Msg, CBlock } from '../plc/compiler'; import { Cpu } from '../plc/runtime'; import { resolve } from '../plc/watch'; import { initPhysics, World } from '../sim/world'; import { View, Q } from '../sim/view'; import { Player, KEYS } from '../sim/player'; import { makeScene, makeProject, tplOf, Tpl, Built, Task, defs } from '../sim/templates'; import { Snd } from './sound';
 export interface Tab { k: 'block' | 'tags' | 'watch' | 'hw' | 'axis' | 'diag' | 'force'; id: string }
 export interface TaskSt { t: Task; v: number; st: any; done: boolean }
-export interface Settings { sens: number; q: Q; fov: number; vol: number; bob: boolean; inv: boolean; io: boolean; ioDist: number; fs: number; auto: boolean }
-const DEF: Settings = { sens: 1, q: 'high', fov: 72, vol: .5, bob: true, inv: false, io: true, ioDist: 9, fs: 14, auto: true };
+export interface Settings { sens: number; q: Q; fov: number; vol: number; bob: boolean; inv: boolean; io: boolean; ioDist: number; fs: number; auto: boolean; /** 原始鼠标输入 */ raw: boolean }
+const DEF: Settings = { sens: 1, q: 'high', fov: 72, vol: .5, bob: true, inv: false, io: true, ioDist: 9, fs: 14, auto: true, raw: true };
 export type Lay = 'home' | 'factory' | 'ide' | 'split';
 class App {
   p: Project = newProject('未命名'); cpu = new Cpu(); view!: View; world?: World; pl?: Player; built?: Built; tpl!: Tpl; tasks: TaskSt[] = []; tabs: Tab[] = []; act = 0; msgs: Msg[] = []; online = false; lay: Lay = 'home'; set: Settings; dlg: any = null; dirty = false; loaded = ''; busy = ''; path = ''; panes = { tree: true, ins: true, task: true, info: true }; infoTab: 'comp' | 'diag' | 'prop' = 'comp'; goto: { block: string; net?: number; el?: number; line?: number; n: number } | null = null; toastMsg = ''; user = false; tick = 0; private subs = new Set<() => void>(); private hist: string[] = []; private fut: string[] = []; locked = false; keysHelp = false; snd = new Snd(); homeDemo = false; private tt: any;

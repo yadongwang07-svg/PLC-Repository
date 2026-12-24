@@ -1,7 +1,7 @@
 {
   "name": "plantforge",
   "productName": "PlantForge",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "工控工坊 PlantForge - PLC 编程与 3D 工厂仿真",
   "author": "PlantForge",
   "license": "MIT",
@@ -79,7 +79,8 @@
       "artifactName": "PlantForge-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "PlantForge-Portable-${version}.${ext}"
+      "artifactName": "PlantForge-Portable-${version}.${ext}",
+      "splashImage": "electron/splash.bmp"
     }
   }
 }
