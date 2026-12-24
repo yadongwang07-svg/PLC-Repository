@@ -13,7 +13,7 @@ function Home() {
         <h3>你会学到</h3><div class="know">{(t.know || []).map(([a, b, c]) => <div><b>{a}</b><p><u>专业</u>{b}</p><p><u>大白话</u>{c}</p></div>)}</div></section></main></div>;
 }
 /** 工厂画面上的抬头显示 */
-function Hud() { useFast(); const a = app, pl = a.pl; const aim = pl?.aim; const m = a.cpu.mode; return <><div class={'cross' + (aim ? ' on' : '')} />{aim && <div class="aim">{aim.label()}<kbd>左键 / E</kbd></div>}
+function Hud() { useFast(); const a = app, pl = a.pl; const aim = pl?.aim; const m = a.cpu.mode; return <><div class={'cross' + (aim ? ' on' : '')} />{aim && <div class="aim">{aim.label(pl?.uv)}<kbd>左键 / E</kbd></div>}
   <div class="hud tl"><span class={'cpu ' + m}><i class="led" />CPU {m}</span>{a.cpu.force.size > 0 && <span class="frc">强制 {a.cpu.force.size}</span>}<span>{Math.round(a.view.fps)} 帧</span><span>{a.world ? a.world.t.toFixed(0) : 0} s</span>{a.view.speed !== 1 && <span>{a.view.speed}×</span>}{a.view.paused && <span class="frc">已暂停</span>}{pl?.fly && <span>飞行</span>}</div>
   {!a.locked && <div class="tiphint">单击画面进入操控 · <kbd>WASD</kbd> 移动 · <kbd>Tab</kbd> 编程界面 · <kbd>Esc</kbd> 释放鼠标</div>}</>; }
 function TopBar() { const a = app; const L: [Lay, string, string][] = [['factory', '工厂', 'factory'], ['split', '分屏', 'split'], ['ide', '编程', 'code']]; const run = a.cpu.mode === 'RUN'; return <div class="top"><button class="ic" title="返回首页" onClick={() => { a.keep(); a.online = false; a.layout('home'); }}><I n="home" /></button><b class="pn" title={a.p.name}>{a.p.name}{a.dirty && <i> *</i>}</b><div class="seg">{L.map(([k, t, i]) => <button class={a.lay === k ? 'on' : ''} data-lay={k} onClick={() => a.layout(k)}><I n={i} />{t}</button>)}</div>

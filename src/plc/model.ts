@@ -39,7 +39,7 @@ export function freeName(p: Project, base: string): string { if (!findBlock(p, b
 // ---------- 接口文本 DSL： "in 启动:Bool // 注释" ----------
 export function iface(src: string): Iface {
   const f = emptyIface(); const map: any = { in: 'input', out: 'output', io: 'inout', st: 'static', tmp: 'temp', con: 'constant' };
-  for (let l of src.split('\n')) { l = l.trim(); if (!l) continue; const m = /^(in|out|io|st|tmp|con|ret)\s+(.+?)(?:\s*\/\/\s*(.*))?$/.exec(l); if (!m) throw new Error('iface: ' + l); if (m[1] === 'ret') { f.ret = m[2]; continue; } const q = /^([^:]+):\s*(.+?)(?:\s*:=\s*(.+))?$/.exec(m[2])!; if (!q) throw new Error('iface: ' + l); for (const nm of q[1].split(',')) (f as any)[map[m[1]]].push({ name: nm.trim(), type: q[2].trim(), start: q[3]?.trim(), comment: m[3] }); }
+  for (let l of src.split('\n')) { l = l.trim(); if (!l) continue; const m = /^(in|out|io|st|tmp|con|ret)\s+(.+?)(?:\s*\/\/\s*(.*))?$/.exec(l); if (!m) throw new Error('iface: ' + l); if (m[1] === 'ret') { f.ret = m[2]; continue; } const q = /^([^:]+):\s*(.+?)(?:\s*:=\s*(.+))?$/.exec(m[2])!; if (!q) throw new Error('iface: ' + l); for (const nm of q[1].split(',')) (f as any)[map[m[1]]].push({ name: nm.trim().replace(/!$/, ''), type: q[2].trim(), start: q[3]?.trim(), comment: m[3], ...(nm.trim().endsWith('!') ? { retain: true } : {}) }); }   // 名字后面带 ! = 掉电保持
   return f;
 }
 // ---------- 梯形图文本 DSL ----------

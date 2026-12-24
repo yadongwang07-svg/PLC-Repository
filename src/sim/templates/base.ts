@@ -4,7 +4,7 @@ export interface Ctx { w: World; cpu: Cpu; q: (n: string) => any; st: any }
 export interface Task { id: string; title: string; pro: string; plain: string; check: (c: Ctx) => number }
 export interface Opt { k: string; name: string; t: 'bool' | 'sel' | 'num'; def: any; vals?: [any, string][]; min?: number; max?: number; hint?: string }
 export interface Built { lane: number; start: [number, number, number]; npc?: number }
-export interface Tpl { id: string; name: string; cat: string; lvl: number; desc: string; opts: Opt[]; build(w: World, o: any): Built; tasks(o: any): Task[]; ref(r: Ref, o: any): void; tips?: string[]; know?: [string, string, string][] }
+export interface Tpl { id: string; name: string; cat: string; lvl: number; desc: string; opts: Opt[]; build(w: World, o: any): Built; tasks(o: any): Task[]; ref(r: Ref, o: any): void; /** 不管用不用参考程序都要有的块（如触摸屏接口 DB） */ base?(r: Ref, o: any): void; cpu?: string; /** 用参考程序进场时的第一句提示：怎么开机 */ go?: string; tips?: string[]; know?: [string, string, string][] }
 export const defs = (t: Tpl, o: any = {}) => { const r: any = {}; for (const x of t.opts) r[x.k] = o[x.k] ?? x.def; return r; };
 /** 参考程序构建器 */
 export class Ref {
@@ -17,11 +17,11 @@ export class Ref {
   hsc(ch: number, encoder: string, o: any = {}) { const n = `HSC_${ch}`; if (!this.p.hsc.some(h => h.ch === ch)) this.p.hsc.push({ ch, name: n, encoder, ...o }); }
 }
 const freeNumOb = (p: Project) => { let i = 30; while (p.blocks.some(b => b.kind === 'OB' && b.num === i)) i++; return i; };
-export function makeScene(t: Tpl, o: any): { w: World; pl: Player; built: Built } { const w = new World(); w.stat.tips = t.tips || []; w.stat.haz = []; const b = t.build(w, defs(t, o)); buildHall(w, b.lane); for (let i = 0; i < (b.npc ?? 3); i++) new Npc(w, i, b.lane, w.ext.x0 + 2 + i * 3.5); const pl = new Player(w, b.start[0], b.start[1], b.start[2]); return { w, pl, built: b }; }
+export function makeScene(t: Tpl, o: any): { w: World; pl: Player; built: Built } { const w = new World(); w.stat.tips = t.tips || []; w.stat.haz = []; w.stat.title = t.name; const b = t.build(w, defs(t, o)); buildHall(w, b.lane); for (let i = 0; i < (b.npc ?? 3); i++) new Npc(w, i, b.lane, w.ext.x0 + 2 + i * 3.5); const pl = new Player(w, b.start[0], b.start[1], b.start[2]); return { w, pl, built: b }; }
 export function ioTags(w: World): Tag[] { return w.sigs.map(s => ({ name: s.name, type: s.type, addr: s.addr, comment: s.cm })); }
 /** 根据模板新建工程：自动生成 IO 变量表、轴、高速计数器；可选带参考程序 */
 export function makeProject(t: Tpl, opt: any, name: string, w: World, ref: boolean): Project {
-  const o = defs(t, opt), p = newProject(name, t.id, o); p.tables = [{ name: 'IO变量表', tags: ioTags(w) }, { name: '默认变量表', tags: [] }]; p.tables[1].tags.push({ name: 'FirstScan', type: 'Bool', addr: '%M1.0', comment: '首次扫描（系统存储器）' }, { name: 'AlwaysTRUE', type: 'Bool', addr: '%M1.2', comment: '始终为 1' }, { name: 'Clock_1Hz', type: 'Bool', addr: '%M0.5', comment: '1Hz 时钟脉冲' }, { name: 'Clock_2Hz', type: 'Bool', addr: '%M0.3', comment: '2Hz 时钟脉冲' });
-  const r = new Ref(p, w); let k = 1; for (const e of w.encs.keys()) { r.hsc(k, e); p.tables[1].tags.push({ name: `HSC${k}_当前值`, type: 'DInt', addr: `%ID${1000 + (k - 1) * 4}`, comment: `高速计数器 ${k} 当前值（${e}）` }); k++; } for (const s of w.servos.keys()) r.axis('Axis_' + s, s); if (ref) t.ref(r, o); else p.blocks[0].nets = [newNet('在这里开始编写你的程序')]; return p;
+  const o = defs(t, opt), p = newProject(name, t.id, o); p.tables = [{ name: 'IO变量表', tags: [...ioTags(w), ...w.extra] }, { name: '默认变量表', tags: [] }]; if (t.cpu) p.cpu.model = t.cpu; const hw = w.drives.flatMap(d => d.hw); if (hw.length) p.tables[0].consts = hw.map(h => ({ name: h.name, type: 'HW_SUBMODULE', value: String(h.id), comment: `驱动器报文的硬件标识符，I 区 ${h.iw} 起，Q 区 ${h.qw} 起` })); p.tables[1].tags.push({ name: 'FirstScan', type: 'Bool', addr: '%M1.0', comment: '首次扫描（系统存储器）' }, { name: 'AlwaysTRUE', type: 'Bool', addr: '%M1.2', comment: '始终为 1' }, { name: 'Clock_1Hz', type: 'Bool', addr: '%M0.5', comment: '1Hz 时钟脉冲' }, { name: 'Clock_2Hz', type: 'Bool', addr: '%M0.3', comment: '2Hz 时钟脉冲' });
+  const r = new Ref(p, w); let n = 1; for (const e of w.encs.keys()) { const k = w.encCh[e] ?? n; r.hsc(k, e); p.tables[1].tags.push({ name: `HSC${k}_当前值`, type: 'DInt', addr: `%ID${1000 + (k - 1) * 4}`, comment: `高速计数器 ${k} 当前值（${e}）` }); (p.tables[0].consts ||= []).push({ name: `HSC_${k}`, type: 'HW_HSC', value: String(256 + k), comment: `高速计数器 ${k} 的硬件标识符，接 CTRL_HSC 的 HSC 管脚` }); n = k + 1; } for (const s of w.servos.keys()) r.axis('Axis_' + s, s); t.base?.(r, o); if (ref) t.ref(r, o); else p.blocks[0].nets = [newNet('在这里开始编写你的程序')]; return p;
 }
 export { N };

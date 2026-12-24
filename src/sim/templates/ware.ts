@@ -8,7 +8,7 @@ export const warehouse: Tpl = {
   id: 'ware', name: '自动化立体仓库', cat: '仓储物流', lvl: 4, desc: '堆垛机三轴伺服存取托盘，货叉、横梁、托盘全部真实碰撞与摩擦。从 64 货位的小库到 3136 货位、21 米高的超大型库。', opts: [{ k: 'size', name: '仓库规模', t: 'sel', def: 'S', vals: Object.entries(SIZES).map(([k, s]) => [k, `${{ S: '小型', M: '中型', L: '大型', XL: '超大型' }[k]}：${s.n} 巷道 × ${s.cols} 列 × ${s.levs} 层 = ${s.n * 2 * s.cols * s.levs} 货位`]) }, { k: 'pre', name: '历史库存', t: 'bool', def: true, hint: '后半段货架预先放满货物' }, { k: 'npc', name: '工人数量', t: 'num', def: 3, min: 0, max: 8 }],
   build(w, o) {
     const s = wareOf(o), A: Aisle[] = []; const rg = s.n > 1; const cl = rg ? 3.6 : 4.3; for (let k = 0; k < s.n; k++) { const z = k * PITCH, P = `${k + 1}巷`; A.push(new Aisle(w, k + 1, 0, z, s.cols, s.levs, { ...s, pre: o.pre ? s.k : 0 })); const cx = .55 - cl / 2, zi = z - RZ, zo = z + RZ; new ChainConv(w, cx, zi, cl, 1, { tag: P + '入库输送机', cm: `${k + 1} 号巷道入库链条机`, name: `IN-${k + 1}`, side: -1 }); new ChainConv(w, cx, zo, cl, -1, { tag: P + '出库输送机', cm: `${k + 1} 号巷道出库链条机`, name: `OUT-${k + 1}` }); const sp = (n: string, c: string, x: number, zz: number, d: number) => new Spot(w, n, c, () => [x, YS + .3, zz], anchor(w.scene as any, x, YS + .3, zz + d * .62)); sp(P + '入库到位', '托盘停在取货位=1', .43, zi, -1); sp(P + '入库口有货', '入库链条机进口端有托盘=1', .55 - cl + .35, zi, -1); sp(P + '出库站有货', '堆垛机放货位有托盘=1', .3, zo, 1); sp(P + '出库口有货', '出库链条机出口端有托盘=1', .55 - cl + .07, zo, 1); }
-    const xl = .55 - cl; if (!rg) { tunnel(w, xl + .55, -RZ, '入 库 口', 1); tunnel(w, xl + .45, RZ, '出 库 口', 1); new Feeder(w, xl + .6, YS, -RZ, 5, () => pallet(w, xl + .6, YS + .004, -RZ, Math.floor(w.rnd() * 4)), 1.15, undefined, false); new Sink(w, xl + .3, RZ, 'shipped', .25); w.grow(xl - 2, 2, -3, 3); }
+    const xl = .55 - cl; if (!rg) { tunnel(w, xl + .55, -RZ, '入 库 口', 1); tunnel(w, xl + .45, RZ, '出 库 口', 1); new Feeder(w, xl + .6, YS, -RZ, 5, () => pallet(w, xl + .6, YS + .004, -RZ, Math.floor(w.rnd() * 4)), 1.15, undefined, false); new Sink(w, xl + .15, RZ, 'shipped', .25); w.grow(xl - 2, 2, -3, 3); }
     else { const xr = xl - .65, zl = (s.n - 1) * PITCH + RZ, L = 3.8, mx = xr - .65 - L / 2; new Rgv(w, xr, -RZ, zl + RZ); new ChainConv(w, mx, -RZ, L, 1, { tag: '进货主输送机', cm: '进货链条机', name: 'IN-0', side: -1 }); new ChainConv(w, mx, zl, L, -1, { tag: '出货主输送机', cm: '出货链条机', name: 'OUT-0' }); const e = xr - .65, a0 = e - L; new Spot(w, '进货到位', '进货链条机末端有托盘=1', () => [e - .12, YS + .3, -RZ], anchor(w.scene as any, e - .12, YS + .3, -RZ - .62)); new Spot(w, '出货口有货', '出货链条机进口端有托盘=1', () => [e - .4, YS + .3, zl], anchor(w.scene as any, e - .4, YS + .3, zl + .62)); tunnel(w, a0 + .55, -RZ, '进 货 口', 1); tunnel(w, a0 + .45, zl, '出 货 口', 1); new Feeder(w, a0 + .6, YS, -RZ, 5, () => pallet(w, a0 + .6, YS + .004, -RZ, Math.floor(w.rnd() * 4)), 1.8, undefined, false); new Sink(w, a0 + .3, zl, 'shipped', .25); w.grow(a0 - 2.5, 2, -3, zl + 1.5); }
     const zf = (s.n - 1) * PITCH + RZ + 1.35, lane = zf + 2.6; fence(w, [[1.9, zf - .15], [s.cols * CW + 1.4, zf - .15]]); new Panel(w, -2.2, zf + .45, 0, '立库操作台', stdPanel.map(x => x.n === '自动模式' ? { t: 'sel', n: '入库模式', pos: ['出库', '入库'], def: 1, cm: '旋钮：入库=1，出库=0' } : x)); new Stack(w, -1.2, zf + .1, 1.7, '灯塔', { buzz: true }); cabinet(w, .9, zf + .5, 0, 3); const cap = s.n * 2 * s.cols * s.levs; new Hmi(w, -3.4, zf + .5, 0, '立库监控 WMS', () => [['货位总数', String(cap)], ['当前库存', String(A.reduce((q, a) => q + a.cells.size, 0))], ['累计入库', String(w.stat.stored || 0)], ['累计出库', String(w.stat.shipped || 0)], ['1巷行走', Math.round(A[0].X.pos) + ' mm'], ['1巷起升', Math.round(A[0].Y.pos) + ' mm'], ['1巷货叉', Math.round(A[0].Z.pos) + ' mm'], ['碰撞报警', String(w.stat.crash || 0), w.stat.crash ? '#c62828' : '#2e7d32']], { w: .8, h: .5 }); w.stat.aisles = A; w.spot(-2.2, zf + 1.2, Math.PI); w.spot(1.4, zf + 1.3, Math.PI); w.spot(4.5, zf + 1, Math.PI); w.grow(-4, 3, -3, lane + .5); return { lane, start: [-2.9, zf + 1.8, .15], npc: o.npc };
   },
@@ -95,7 +95,7 @@ END_CASE;
 #定位X(Axis := #轴X, Execute := #动XY, Position := #目标X, Velocity := ${s.vx}.0);
 #定位Y(Axis := #轴Y, Execute := #动XY, Position := #目标Y, Velocity := ${s.vy}.0);
 #定位Z(Axis := #轴Z, Execute := #动Z, Position := #目标Z, Velocity := ${s.vz}.0);`, '堆垛机搬运顺序控制');
-  r.fb('FB_巷道', `in 运行:Bool\nin 入库模式:Bool\nin 复位:Bool\nin 入库到位:Bool\nin 出库站有货:Bool\nin 出库口有货:Bool\nin 货叉中位:Bool\nin 载货台有货:Bool\nio 轴X:TO_PositioningAxis\nio 轴Y:TO_PositioningAxis\nio 轴Z:TO_PositioningAxis\nout 入库输送:Bool\nout 出库输送:Bool\nout 故障:Bool\nout 库存数:DInt\nst 堆垛机:"FB_堆垛机"\nst 库位:Array[1..${total}] of DInt // 0=空，其它=入库序号\nst 序号:DInt\nst 作业:Int // 0空闲 1入库 2出库\nst 作业格:Int\nst 排:Int\nst 列:Int\nst 层:Int\nst 已初始化:Bool\nst 到位稳定:TON_TIME\nst 出库延时:TOF_TIME\nst 执行:Bool\ntmp i:Int\ntmp p:Int\ntmp c:Int\ntmp l:Int\ntmp 代价:Real\ntmp 最优:Real\ntmp 最早:DInt\ncon 列数:Int := ${s.cols}\ncon 层数:Int := ${s.levs}\ncon 历史起始列:Int := ${pre ? s.k : 99} // 从这一列起是历史库存`, `// 巷道调度：库位表 + 最短行程入库 + 先入先出出库
+  r.fb('FB_巷道', `in 运行:Bool\nin 入库模式:Bool\nin 复位:Bool\nin 入库到位:Bool\nin 出库站有货:Bool\nin 出库口有货:Bool\nin 货叉中位:Bool\nin 载货台有货:Bool\nin 出库链条在转:Bool // 直接接输出点，RGV 叫它转的时候也算\nio 轴X:TO_PositioningAxis\nio 轴Y:TO_PositioningAxis\nio 轴Z:TO_PositioningAxis\nout 入库输送:Bool\nout 出库输送:Bool\nout 故障:Bool\nout 库存数:DInt\nst 堆垛机:"FB_堆垛机"\nst 库位:Array[1..${total}] of DInt // 0=空，其它=入库序号\nst 序号:DInt\nst 作业:Int // 0空闲 1入库 2出库\nst 作业格:Int\nst 排:Int\nst 列:Int\nst 层:Int\nst 已初始化:Bool\nst 到位稳定:TON_TIME\nst 离站沿:R_TRIG\nst 离口沿:R_TRIG\nst 途中!:Int // 出库链条机上，已经离开放货位、还没离开出口的托盘数\nst 净空计时:TONR_TIME // 只累计链条真正在走的时间\nst 放货位净空:Bool\nst 执行:Bool\ntmp i:Int\ntmp p:Int\ntmp c:Int\ntmp l:Int\ntmp 代价:Real\ntmp 最优:Real\ntmp 最早:DInt\ncon 列数:Int := ${s.cols}\ncon 层数:Int := ${s.levs}\ncon 历史起始列:Int := ${pre ? s.k : 99} // 从这一列起是历史库存`, `// 巷道调度：库位表 + 最短行程入库 + 先入先出出库
 IF NOT #已初始化 THEN                 // 首次运行登记历史库存
     #序号 := 0;
     FOR #c := #历史起始列 TO #列数 DO
@@ -131,7 +131,7 @@ CASE #作业 OF
                     END_FOR;
                 END_FOR;
                 IF #作业格 > 0 THEN #作业 := 1; END_IF;
-            ELSIF NOT #入库模式 AND NOT #入库到位 AND NOT #出库站有货 AND NOT #出库口有货 THEN
+            ELSIF NOT #入库模式 AND NOT #入库到位 AND #放货位净空 THEN
                 #最早 := 2147483647;       // 找序号最小（最早入库）的货
                 FOR #p := 1 TO 2 DO
                     FOR #c := 1 TO #列数 DO
@@ -167,16 +167,21 @@ END_CASE;
 
 // 链条机：货叉在中位才允许动，防止把托盘从货叉上拖走
 #入库输送 := #运行${n > 1 ? '' : ' AND #入库模式'} AND #货叉中位 AND NOT #入库到位;
-#出库延时(IN := #出库站有货, PT := T#12s);
-#出库输送 := #运行 AND #货叉中位 AND #出库延时.Q${n > 1 ? ' AND NOT #出库口有货' : ''};`, '一条巷道的调度');
+// 出库链条机：托盘离开放货位加 1，离开出口减 1。只要途中还有托盘就一直送到出口，不许停在半路
+#离站沿(CLK := NOT #出库站有货); IF #离站沿.Q THEN #途中 := #途中 + 1; END_IF;
+#离口沿(CLK := NOT #出库口有货); IF #离口沿.Q AND #途中 > 0 THEN #途中 := #途中 - 1; END_IF;
+#出库输送 := #运行 AND #货叉中位 AND (#出库站有货 OR #途中 > 0)${n > 1 ? ' AND NOT #出库口有货' : ''};
+// 放货位净空：光电看不见托盘还不够（托盘的尾巴可能还压着），链条再走满 3 秒（约 1 米）才算让开
+#净空计时(IN := #出库链条在转, R := #出库站有货, PT := T#3s);
+#放货位净空 := NOT #出库站有货 AND (#净空计时.Q OR #途中 = 0);`, '一条巷道的调度');
   r.db('立库数据', '运行:Bool\n故障:Bool\n复位:Bool'); if (n > 1) r.db('RGV数据', `巷道取货:Array[1..${n}] of Bool // RGV 正在从该巷道接货\n巷道故障:Array[1..${n}] of Bool`);
   for (const a of A) r.idb(`巷道${a}_DB`, 'FB_巷道'); const nets = [N('启停与故障', '( "启动按钮" | "立库数据"."运行" ) "停止按钮" "急停按钮" /"立库数据"."故障" { ="运行指示灯" } { ="灯塔_绿灯" } ="立库数据"."运行"', '停止、急停是常闭接线，正常为 1。\n大白话：没有人喊停、也没出故障，按一下启动就一直工作。')];
-  for (const a of A) nets.push(N(`${a} 号巷道`, `"FB_巷道"@"巷道${a}_DB"[ 运行:="立库数据"."运行", 入库模式:="入库模式", 复位:="复位按钮", 入库到位:="${a}巷入库到位", 出库站有货:="${a}巷出库站有货", 出库口有货:="${a}巷出库口有货", 货叉中位:="${a}巷货叉中位", 载货台有货:="${a}巷载货台有货", 轴X:="Axis_${a}巷行走", 轴Y:="Axis_${a}巷起升", 轴Z:="Axis_${a}巷货叉", 入库输送=>"${a}巷入库输送机"${n > 1 ? '' : `, 出库输送=>"${a}巷出库输送机"`} ]`)); nets.push(N('故障汇总', `( ${A.map(a => `"巷道${a}_DB".故障`).join(' | ')} | /"急停按钮" ) { ="故障指示灯" } { ="灯塔_红灯" } ="立库数据"."故障"`));
+  for (const a of A) nets.push(N(`${a} 号巷道`, `"FB_巷道"@"巷道${a}_DB"[ 运行:="立库数据"."运行", 入库模式:="入库模式", 复位:="复位按钮", 入库到位:="${a}巷入库到位", 出库站有货:="${a}巷出库站有货", 出库口有货:="${a}巷出库口有货", 货叉中位:="${a}巷货叉中位", 载货台有货:="${a}巷载货台有货", 出库链条在转:="${a}巷出库输送机", 轴X:="Axis_${a}巷行走", 轴Y:="Axis_${a}巷起升", 轴Z:="Axis_${a}巷货叉", 入库输送=>"${a}巷入库输送机"${n > 1 ? '' : `, 出库输送=>"${a}巷出库输送机"`} ]`)); nets.push(N('故障汇总', `( ${A.map(a => `"巷道${a}_DB".故障`).join(' | ')} | /"急停按钮" ) { ="故障指示灯" } { ="灯塔_红灯" } ="立库数据"."故障"`));
   if (n > 1) { rgvRef(r, s); r.idb('RGV_DB', 'FB_RGV'); nets.push(N('RGV 穿梭车', '"FB_RGV"@"RGV_DB"[ 运行:="立库数据"."运行", 复位:="复位按钮", 轴:="Axis_RGV行走" ]')); } if (main) r.main(nets); return nets;
 }
 function rgvRef(r: Ref, s: WS) {
   const n = s.n, A = Array.from({ length: n }, (_, i) => i + 1), P = Math.round(PITCH * 1000);
-  r.fb('FB_RGV', `in 运行:Bool\nin 复位:Bool\nio 轴:TO_PositioningAxis\nout 步:Int\nst 电源:MC_Power\nst 复位轴:MC_Reset\nst 回零:MC_Home\nst 定位:MC_MoveAbsolute\nst 上步:Int := -1\nst 新步:Bool\nst 动:Bool\nst 目标:Real\nst 任务:Int // 1进货 2出货\nst 巷:Int := 1\nst 轮询:Int := 1\nst 入口空:Array[1..${n}] of Bool\nst 出口有:Array[1..${n}] of Bool\nst 叉中位:Array[1..${n}] of Bool // 堆垛机货叉在中位才允许动出库链条\nst 送入:Array[1..${n}] of Bool\nst 清空延时:TON_TIME\ntmp i:Int\ntmp k:Int`, `// RGV：在进货口、各巷道、出货口之间接送托盘，出货优先，进货轮流分配
+  r.fb('FB_RGV', `in 运行:Bool\nin 复位:Bool\nio 轴:TO_PositioningAxis\nout 步:Int\nst 电源:MC_Power\nst 复位轴:MC_Reset\nst 回零:MC_Home\nst 定位:MC_MoveAbsolute\nst 上步:Int := -1\nst 新步:Bool\nst 动:Bool\nst 已拉出:Bool // 托盘已经离开巷道出口\nst 目标:Real\nst 任务:Int // 1进货 2出货\nst 巷:Int := 1\nst 轮询:Int := 1\nst 入口空:Array[1..${n}] of Bool\nst 出口有:Array[1..${n}] of Bool\nst 叉中位:Array[1..${n}] of Bool // 堆垛机货叉在中位才允许动出库链条\nst 送入:Array[1..${n}] of Bool\nst 清空延时:TON_TIME\ntmp i:Int\ntmp k:Int`, `// RGV：在进货口、各巷道、出货口之间接送托盘，出货优先，进货轮流分配
 ${A.map(a => `#入口空[${a}] := NOT "${a}巷入库口有货" AND NOT "${a}巷入库到位";\n#出口有[${a}] := "${a}巷出库口有货";\n#叉中位[${a}] := "${a}巷货叉中位";`).join('\n')}
 #电源(Axis := #轴, Enable := TRUE);
 #复位轴(Axis := #轴, Execute := #复位);
@@ -207,6 +212,7 @@ CASE #步 OF
             IF #任务 > 0 THEN #步 := 20; END_IF;
         END_IF;
     20: // 去接货点
+        #已拉出 := FALSE;
         IF #任务 = 1 THEN #目标 := 0.0; ELSE #目标 := INT_TO_REAL(#巷 - 1) * ${P}.0 + ${RZ * 2000}.0; END_IF;
         #动 := NOT #新步;
         IF #定位.Done AND NOT #新步 THEN #步 := 30; END_IF;
@@ -216,7 +222,9 @@ CASE #步 OF
             IF "RGV右端光电" THEN #步 := 40; END_IF;
         ELSE
             // 联锁：堆垛机正在放货时，两台链条机都必须停
-            "RGV链条反转" := #叉中位[#巷]; "RGV数据".巷道取货[#巷] := #叉中位[#巷];
+            // 前一托一离开出口，巷道链条就停，不然后面那托会跟着骑到 RGV 上
+            IF NOT #出口有[#巷] THEN #已拉出 := TRUE; END_IF;
+            "RGV链条反转" := #叉中位[#巷] OR #已拉出; "RGV数据".巷道取货[#巷] := #叉中位[#巷] AND NOT #已拉出;
             IF "RGV左端光电" THEN #步 := 40; END_IF;
         END_IF;
     40: // 去送货点

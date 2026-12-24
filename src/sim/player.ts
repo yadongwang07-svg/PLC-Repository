@@ -1,5 +1,5 @@
 // 第一人称控制：WASD 移动、鼠标视角、奔跑、跳跃、下蹲、推物体、操作按钮
-import * as THREE from 'three'; import { World, RAPIER, grp, G, DT, Act } from './world'; import { Worker, LOOKS } from './worker';
+import * as THREE from 'three'; import { World, RAPIER, grp, G, DT, Act, UV } from './world'; import { Worker, LOOKS } from './worker';
 export const KEYS: Record<string, boolean> = {};
 export class Player {
   pos = new THREE.Vector3(); prev = new THREE.Vector3(); yaw = 0; pitch = -.08; vy = 0; ground = false; vel = new THREE.Vector3(); b: RAPIER.RigidBody; c: RAPIER.Collider; cc: RAPIER.KinematicCharacterController; wk = new Worker(LOOKS[0]); third = false; bob = 0; sens = 1; eye = 1.5; held: Act | null = null; aim: Act | null = null; private step_ = 0; bobOn = true; invert = false; hand = new THREE.Group(); private ey = 1.5; fly = false;
@@ -14,6 +14,6 @@ export class Player {
   }
   camera(cam: THREE.PerspectiveCamera, a: number) { const p = this.prev.clone().lerp(this.pos, a); const b = this.bobOn && !this.fly ? Math.sin(this.bob * 2) * .012 : 0; cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ'); this.wk.g.position.copy(p); this.wk.g.rotation.y = this.yaw + Math.PI; this.wk.g.visible = this.third; if (this.third) { const d = new THREE.Vector3(0, 0, 1).applyEuler(cam.rotation); let L = 3; const o = new THREE.Vector3(p.x, p.y + 1.45, p.z); const h = this.w.phys.castRay(new RAPIER.Ray(o, d), L, true, undefined, grp(0xffff, G.FIX)); if (h) L = Math.max(.6, ((h as any).timeOfImpact ?? (h as any).toi) - .2); cam.position.copy(o).addScaledVector(d, L); } else cam.position.set(p.x, p.y + this.ey + b, p.z); }
   private rc = new THREE.Raycaster();
-  target(cam: THREE.Camera): Act | null { this.rc.setFromCamera(new THREE.Vector2(0, 0), cam as any); this.rc.far = this.third ? 6 : 2.6; const objs: THREE.Object3D[] = [], p = this.pos, v = new THREE.Vector3(); const m = new Map<THREE.Object3D, Act>(); for (const a of this.w.acts) { a.obj.getWorldPosition(v); if (v.distanceToSquared(p) < 16) { objs.push(a.obj); m.set(a.obj, a); } } const h = this.rc.intersectObjects(objs, false)[0]; return this.aim = h ? m.get(h.object)! : null; }
-  press() { if (this.aim) { this.held = this.aim; this.held.down(); } } release() { this.held?.up?.(); this.held = null; }
+  target(cam: THREE.Camera): Act | null { this.rc.setFromCamera(new THREE.Vector2(0, 0), cam as any); this.rc.far = this.third ? 6 : 2.6; const objs: THREE.Object3D[] = [], p = this.pos, v = new THREE.Vector3(); const m = new Map<THREE.Object3D, Act>(); for (const a of this.w.acts) { a.obj.getWorldPosition(v); if (v.distanceToSquared(p) < 16) { objs.push(a.obj); m.set(a.obj, a); } } const h = this.rc.intersectObjects(objs, false)[0]; this.uv = h?.uv ? { x: h.uv.x, y: h.uv.y } : undefined; const a = h ? m.get(h.object)! : null; return this.aim = a && a.label(this.uv) ? a : null; } uv: UV;
+  press() { if (this.aim) { this.held = this.aim; this.held.down(this.uv); } } release() { this.held?.up?.(); this.held = null; }
 }

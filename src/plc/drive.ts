@@ -4,7 +4,7 @@
 // PLC 只看得到 I/Q 区里的过程数据字(PZD)，与真实设备一致：程序写控制字、设定值，驱动器回状态字、实际值
 import { Servo } from './motion';
 import type { Cpu } from './runtime';
-export interface Drive { name: string; tel: string; hw: { name: string; id: number; iw: number; qw: number; ni: number; nq: number }[]; /** 主电源是否接通 */ power: () => boolean; put(c: Cpu): void; get(c: Cpu): void; step(dt: number): void; info(): string; fault: number; warn: number }
+export interface Drive { name: string; tel: string; sv: Servo; hw: { name: string; id: number; iw: number; qw: number; ni: number; nq: number }[]; /** 主电源是否接通 */ power: () => boolean; put(c: Cpu): void; get(c: Cpu): void; step(dt: number): void; info(): string; fault: number; warn: number }
 const u16 = (a: Uint8Array, b: number) => a[b] << 8 | a[b + 1], s16 = (v: number) => v << 16 >> 16, s32 = (h: number, l: number) => (h << 16 | l) | 0, w16 = (a: Uint8Array, b: number, v: number) => { a[b] = v >> 8 & 255; a[b + 1] = v & 255; };
 const bit = (w: number, n: number) => !!(w >> n & 1);
 /** 故障、报警代码说明（SINAMICS 编号） */

@@ -5,19 +5,30 @@ export const grp = (m: number, f: number) => ((m << 16) | f) >>> 0;
 const GF = grp(G.FIX, G.ITEM | G.MAN), GM = grp(G.MACH, G.ITEM | G.MAN), GI = grp(G.ITEM, 0xffff), GN = grp(G.NPC, G.ITEM | G.MAN);
 let ready = false; export async function initPhysics() { if (!ready) { await RAPIER.init(); ready = true; } } export { RAPIER };
 export type SK = 'DI' | 'DO' | 'AI' | 'AO';
-export interface Sig { /** 出厂地址 */ a0?: string; name: string; k: SK; addr: string; type: string; v: any; cm: string; at: THREE.Object3D; off: THREE.Vector3; force?: any }
+export interface Sig { /** 出厂地址 */ a0?: string; name: string; k: SK; addr: string; type: string; v: any; cm: string; at: THREE.Object3D; off: THREE.Vector3; force?: any; /** 常闭触点：动作时断开=0 */ nc?: boolean }
+/** 设备图纸给定的地址表：信号名 → 地址、说明、是否常闭 */
+export interface IoDef { a: string; cm?: string; nc?: boolean; type?: string }
 export interface Shape { box?: [number, number, number]; cyl?: [number, number]; p?: [number, number, number]; q?: THREE.Quaternion; ax?: 'x' | 'y' | 'z'; f?: number; r?: number }
-export interface Act { obj: THREE.Object3D; label: () => string; down: () => void; up?: () => void; hint?: string; hold?: boolean }
+/** 可操作的东西。p = 准星点到的位置（触摸屏用） */
+export type UV = { x: number; y: number } | undefined;
+export interface Act { obj: THREE.Object3D; label: (p?: UV) => string; down: (p?: UV) => void; up?: () => void; hint?: string; hold?: boolean }
+/** 让触点动作/复位：常闭触点动作时为 0 */
+export const act = (s: Sig, on: boolean) => { s.v = on !== !!s.nc; };
+/** 触点是否处于动作状态 */
+export const acted = (s: Sig) => !!s.v !== !!s.nc;
 export class Item { body: RAPIER.RigidBody; dead = false; data: any = {}; follow: { o: THREE.Object3D; m: THREE.Matrix4 } | null = null; age = 0; constructor(public w: World, public kind: string, public mesh: THREE.Object3D, body: RAPIER.RigidBody, public size: [number, number, number], public mass: number) { this.body = body; } get pos() { return this.body.translation(); } }
 export class World {
   phys: RAPIER.World; scene = new THREE.Group(); t = 0; sigs: Sig[] = []; items = new Set<Item>(); devs: { step(dt: number): void }[] = []; late: (() => void)[] = []; servos = new Map<string, Servo>(); encs = new Map<string, () => number>(); acts: Act[] = []; stat: Record<string, any> = {}; ev: { t: number; k: string; d?: any }[] = [];
   private mov: { o: THREE.Object3D; p0: THREE.Vector3; p1: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion }[] = []; private kins: { b: RAPIER.RigidBody; o: THREE.Object3D }[] = []; private c = { DI: 0, DO: 0, AI: 64, AO: 64 }; convs: Conv[] = []; by = new Map<number, Item>(); spots: { x: number; z: number; r: number; job: string }[] = []; ext = { x0: -10, x1: 10, z0: -10, z1: 10, h: 9 }; sound: ((k: string, p: THREE.Vector3 | { x: number; y: number; z: number }, v?: number) => void) | null = null; screens: (() => void)[] = []; player: any = null; ready = false; names = new Set<string>(); private sd = 12345; rnd() { return (this.sd = (this.sd * 16807) % 2147483647) / 2147483647; }
   constructor() { this.phys = new RAPIER.World({ x: 0, y: -9.81, z: 0 }); this.phys.timestep = DT; this.phys.integrationParameters.numSolverIterations = 6; }
   // ---- 信号 ----
-  sig(k: SK, name: string, cm: string, at: THREE.Object3D, off: [number, number, number] = [0, .12, 0], type?: string): Sig { let n = name, i = 2; while (this.names.has(n)) n = `${name}_${i++}`; this.names.add(n); let addr: string; if (k === 'DI' || k === 'DO') { const b = this.c[k]++; addr = `%${k === 'DI' ? 'I' : 'Q'}${b >> 3}.${b & 7}`; } else { addr = `%${k === 'AI' ? 'I' : 'Q'}W${this.c[k]}`; this.c[k] += 2; } const s: Sig = { name: n, k, addr, type: type || (k[0] === 'D' ? 'Bool' : 'Int'), v: k[0] === 'D' ? false : 0, cm, at, off: new THREE.Vector3(...off) }; this.sigs.push(s); return s; }
+  sig(k: SK, name: string, cm: string, at: THREE.Object3D, off: [number, number, number] = [0, .12, 0], type?: string): Sig { let n = name, i = 2; while (this.names.has(n)) n = `${name}_${i++}`; this.names.add(n); const m = this.iomap[n]; let addr: string; if (m) { addr = m.a; cm = m.cm || cm; type = m.type || type; } else if (k === 'DI' || k === 'DO') { const b = this.c[k]++; addr = `%${k === 'DI' ? 'I' : 'Q'}${b >> 3}.${b & 7}`; } else { addr = `%${k === 'AI' ? 'I' : 'Q'}W${this.c[k]}`; this.c[k] += 2; } const s: Sig = { name: n, k, addr, type: type || (k[0] === 'D' ? 'Bool' : 'Int'), v: k[0] === 'D' ? !!m?.nc : 0, cm, at, off: new THREE.Vector3(...off), nc: m?.nc }; this.sigs.push(s); return s; }
+  private iomap: Record<string, IoDef> = {}; /** 使用固定地址表；表里没有的信号排到很后面的空闲区 */ fixIo(m: Record<string, IoDef>) { this.iomap = m; this.c = { DI: 3200, DO: 3200, AI: 900, AO: 900 }; }
+  /** 图纸规定的高速计数通道：编码器名 → 通道号 */ encCh: Record<string, number> = {}; /** 过程数据字、预留点等没有实物的变量 */ extra: { name: string; type: string; addr: string; comment?: string }[] = [];
+  /** 当前连接的 CPU（现场触摸屏读写程序变量用） */ cpu: Cpu | null = null; /** 厂房：尺寸、环境探头位置 */ hall?: { x0: number; x1: number; z0: number; z1: number; H: number; px: number; pz: number }; /** 地坑：地坪开口 */ pits: { x0: number; x1: number; z0: number; z1: number; d: number }[] = []; /** 现场触摸屏，按名称查找 */ touch = new Map<string, { tap(btn: string, on?: boolean): void }>(); /** 持续的声音：电机、风机、锯片、火焰……f=基频 Hz，v=响度 0..1（可随转速变化） */ hums: { p: THREE.Vector3; k: 'motor' | 'fan' | 'saw' | 'fire' | 'pump' | 'cut'; f: number; v: () => number; n?: () => number }[] = [];
   di(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('DI', n, cm, at, off); } do(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('DO', n, cm, at, off); } ai(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('AI', n, cm, at, off); } ao(n: string, cm: string, at: THREE.Object3D, off?: any) { return this.sig('AO', n, cm, at, off); }
   servo(name: string, min: number, max: number, v: number, start = 0) { const s = new Servo(name, min, max, v, start); this.servos.set(name, s); return s; }
-  attach(cpu: Cpu) { cpu.servos = this.servos; cpu.encoders = this.encs; cpu.drives = this.drives; }
+  attach(cpu: Cpu) { this.cpu = cpu; cpu.servos = this.servos; cpu.encoders = this.encs; cpu.drives = this.drives; }
   /** 总线驱动器（报文 111 / 3+750），PLC 通过过程数据字控制 */ drives: Drive[] = [];
   /** 按映射给现场信号重新编址；未映射的点若与别人撞地址，移到空闲区 */
   readdr(m: Record<string, string>) { const use = new Set<string>(), left: Sig[] = []; for (const s of this.sigs) { s.a0 ??= s.addr; const a = m[s.name]; if (a && !use.has(a)) { s.addr = a; use.add(a); } else left.push(s); } let n = 200; for (const s of left) { let a = s.a0!; if (use.has(a)) { const q = a[1]; do { a = s.k[0] === 'D' ? `%${q}${n}.0` : `%${q}W${n}`; n += 2; } while (use.has(a)); } s.addr = a; use.add(a); } }
@@ -47,7 +58,7 @@ export class World {
   // ---- 主循环 ----
   private v = new THREE.Vector3(); private q = new THREE.Quaternion(); private s = new THREE.Vector3(); private m = new THREE.Matrix4();
   step(cpu?: Cpu) {
-    if (cpu) { this.toCpu(cpu); for (const d of this.drives) d.put(cpu); cpu.scan(DT); this.fromCpu(cpu); for (const d of this.drives) d.get(cpu); } this.t += DT; for (const d of this.drives) d.step(DT); for (const s of this.servos.values()) s.step(DT); for (const d of this.devs) d.step(DT);
+    if (cpu) { this.toCpu(cpu); for (const d of this.drives) d.put(cpu); cpu.scan(DT); this.fromCpu(cpu); for (const d of this.drives) d.get(cpu); } this.t += DT; for (const d of this.drives) { d.step(DT); d.sv.step(DT); } for (const s of this.servos.values()) s.step(DT); for (const d of this.devs) d.step(DT);
     for (const k of this.kins) { k.o.updateWorldMatrix(true, false); k.o.matrixWorld.decompose(this.v, this.q, this.s); k.b.setNextKinematicTranslation(this.v); k.b.setNextKinematicRotation(this.q); }
     for (const i of this.items) if (i.follow) { i.follow.o.updateWorldMatrix(true, false); this.m.multiplyMatrices(i.follow.o.matrixWorld, i.follow.m).decompose(this.v, this.q, this.s); i.body.setNextKinematicTranslation(this.v); i.body.setNextKinematicRotation(this.q); }
     for (const c of this.convs) c.pre(); this.phys.step(); for (const c of this.convs) c.post();
@@ -65,8 +76,11 @@ export class Conv {
     this.car = o.car;
     const th = o.thick ?? .1; const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw); this.dir = new THREE.Vector3(1, 0, 0).applyQuaternion(q); this.p = new THREE.Vector3(x, y, z); this.b = w.phys.createRigidBody(RAPIER.RigidBodyDesc.kinematicVelocityBased().setTranslation(x, y, z).setRotation(q)); const fr = o.fr ?? .9;
     if (o.vee) for (const s of [1, -1]) { const a = o.vee, h = wid / 2; w.phys.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, th / 2, h / 2 / Math.cos(a)).setTranslation(0, h / 2 * Math.tan(a) - th / 2 * Math.cos(a), s * h / 2 + s * th / 2 * Math.sin(a)).setRotation(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -s * a)).setFriction(fr).setCollisionGroups(GM), this.b); }
-    else if (o.strips) for (const [zc, sw] of o.strips) w.phys.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, th / 2, sw / 2).setTranslation(0, -th / 2, zc).setFriction(fr).setCollisionGroups(GM), this.b);
-    else w.phys.createCollider(RAPIER.ColliderDesc.cuboid(len / 2, th / 2, wid / 2).setTranslation(0, -th / 2, 0).setFriction(fr).setCollisionGroups(GM), this.b); w.convs.push(this);
+    else for (const [zc, sw] of o.strips || [[0, wid]] as [number, number][]) {
+      // 两端像真的链轮/滚筒那样往下弯一点：托盘脚、箱子跨过两台输送机之间的缝时会顺着坡滑上去，不会被棱边卡住
+      const L = len / 2, B = Math.min(.03, len / 8), D = Math.min(.008, th / 3), P: number[] = []; for (const a of [-1, 1]) for (const e of [-1, 1]) P.push(a * (L - B), 0, zc + e * sw / 2, a * L, -D, zc + e * sw / 2, a * L, -th, zc + e * sw / 2);
+      w.phys.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(P))!.setFriction(fr).setCollisionGroups(GM), this.b);
+    } w.convs.push(this);
   }
   pre() { const d = this.acc * DT; this.v += Math.max(-d, Math.min(d, this.tv - this.v)); const cv = this.car, go = this.v !== 0 || (!!cv && cv.lengthSq() > 0); if (go && !this.was) this.wake(); this.was = go; this.b.setLinvel({ x: this.dir.x * this.v + (cv?.x || 0), y: 0, z: this.dir.z * this.v + (cv?.z || 0) }, go); const s = this.v * DT; this.dist += s; if (go) for (const f of this.onMove) f(s); }
   post() { if (this.car) { this.p.addScaledVector(this.car, DT); this.x = this.p.x; this.z = this.p.z; } this.b.setTranslation(this.p, false); }

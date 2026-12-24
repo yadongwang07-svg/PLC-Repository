@@ -38,8 +38,8 @@ export class Env implements TypeEnv {
       try {
         const k = b.name.toLowerCase(); if (this.dbs.has(k) || this.tags.has(k)) throw new PlcError('名称重复，与其它块或变量冲突');
         let ty: Type; if (b.of) ty = parseType(this.fbs.has(b.of.toLowerCase()) || this.udts.has(b.of.toLowerCase()) ? `"${b.of}"` : b.of, this); else ty = { k: 's', m: (b.members || []).map(m => ({ name: m.name, ty: parseType(m.type, this, m.m), start: m.start, comment: m.comment, retain: m.retain })) };
-        const init = b.init, kf = (n: string) => this.konstV(n);
-        this.dbs.set(k, { name: b.name, num: b.num, ty, of: b.of, std: b.std, retain: new Set((b.members || []).filter(m => m.retain).map(m => m.name)), mk: () => { const v = defVal(ty, undefined, kf); if (init) for (const path in init) { const seg = path.split(/[.[\]]+/).filter(Boolean); let o = v, t: Type = ty; seg.forEach((s, i) => { let key: any = s; if (t.k === 'a') { key = +s - t.lo; t = t.el; } else { const m = (t as StructT).m?.find(x => x.name.toLowerCase() === s.toLowerCase()); if (!m) { o = {}; return; } key = m.name; t = m.ty; } if (i === seg.length - 1) o[key] = defVal(t, init[path], kf); else o = o[key] ?? {}; }); } return v; } });
+        const init = b.init, kf = (n: string) => this.konstV(n), fi = b.of ? this.fbs.get(b.of.toLowerCase())?.iface : undefined, rm = fi ? [...fi.input, ...fi.output, ...fi.static] : b.members || [];   // 背景数据块的“保持”由 FB 接口决定
+        this.dbs.set(k, { name: b.name, num: b.num, ty, of: b.of, std: b.std, retain: new Set(rm.filter(m => m.retain).map(m => m.name)), mk: () => { const v = defVal(ty, undefined, kf); if (init) for (const path in init) { const seg = path.split(/[.[\]]+/).filter(Boolean); let o = v, t: Type = ty; seg.forEach((s, i) => { let key: any = s; if (t.k === 'a') { key = +s - t.lo; t = t.el; } else { const m = (t as StructT).m?.find(x => x.name.toLowerCase() === s.toLowerCase()); if (!m) { o = {}; return; } key = m.name; t = m.ty; } if (i === seg.length - 1) o[key] = defVal(t, init[path], kf); else o = o[key] ?? {}; }); } return v; } });
       } catch (e: any) { msgs.push({ sev: 'error', block: b.name, text: e.message }); }
     }
   }
